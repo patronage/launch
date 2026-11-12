@@ -35,7 +35,7 @@ pnpm install
 pnpm verify
 ```
 
-To contribute, read [CONTRIBUTING.md](CONTRIBUTING.md). Agent rules are in [AGENTS.md](AGENTS.md). To report a vulnerability, see [SECURITY.md](SECURITY.md).
+Contributor and agent rules are in [AGENTS.md](AGENTS.md). To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 Run `pnpm security:scan` for isolated DeepSec candidate discovery. The [security review workflow](.deepsec/README.md) covers the Codex subscription runner, containment checks, and private handling of findings.
 
