@@ -105,7 +105,7 @@ The script works out the layout from where the WordPress folder sits in the Git 
 
 | Layout | Example | `DEPLOY_WORDPRESS_DIR` | What is pushed |
 | --- | --- | --- | --- |
-| WordPress in a subfolder, `_build/` inside it | `wordpress/_build/` | `.` (default) | WP Engine and Kinsta get a commit holding only `wordpress/`. Cloudways gets the whole packaged commit, and its hook extracts `wordpress/`. |
+| WordPress in a subfolder, `_build/` inside it | `wordpress/_build/` | `.` (default) | A commit holding only `wordpress/`: WP Engine and Kinsta get it with `wordpress/` as its root, Cloudways at its path, and the hook extracts it. Nothing outside `wordpress/` reaches the host. |
 | WordPress at the repo root | `_build/` at the root | `.` (default) | The whole packaged commit |
 | `_build/` at the root, WordPress in a subfolder | `_build/` next to `wordpress/` | `wordpress` | Same as the first row |
 | WordPress deeper in a monorepo, `_build/` inside it | `apps/site/_build/` | `.` (default) | Same as the first row, at any depth |
@@ -277,6 +277,7 @@ The fake WP Engine gateway strips quotes and has no `git`, like the real one. Th
 
 ## Changelog
 
+- **2.9.0**: When WordPress is in a subfolder, Cloudways receives only that folder. Before, it received the whole packaged repo, and the hook installed only the WordPress folder, so the host's Git repo also held everything outside it: other apps in a monorepo, and files at the repo root such as an `auth.json` with license keys. The deploy commit now holds only the WordPress folder on every host. The hook and `deploy-hook.env` are unchanged, so no `install-hook` is needed, and the first deploy removes nothing from the webroot. Earlier deploys' objects stay in the host's repo: if anything outside the WordPress folder held a secret, rotate it and clear the host's repo (see [Clearing the host's repo](#clearing-the-hosts-repo)). Repo-root layouts are unchanged.
 - **2.8.1**: Post-deploy verification handles non-ASCII file names (the expected list was read with quoted paths) and symlinks (compared by their target, as Git stores them, and a dangling one left by a deletion counts as stale).
 - **2.8.0**: The kit is a Composer package, `patronage/launch-wp-deploy` (see [Composer](#composer)). `deploy.sh` and `pull.sh` read the site's settings from `WP_DEPLOY_BUILD_DIR` when it is set, as the new `shim.sh` sets it, and otherwise from their own folder as before; `deploy.sh` takes the Cloudways hook from its own folder. `deploy.sh` has a `# Version:` header for `pnpm wp:release`. No change for copied or symlinked kits.
 - **2.7.0**: New `pull.sh`, with `export <target>`, `import [<file>]` and `media <target>`, replaces the per-site `db.sh` copies (see [Pulls](#pulls)). It finds the Cloudways webroot from the app's own `GIT_PATH` or `WEBROOT`, never by searching the server, so as the master user it can't export another app's database. Cloudways only for now. No `deploy.sh` behavior change.

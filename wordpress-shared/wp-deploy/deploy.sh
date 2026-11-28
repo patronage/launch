@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# wp-deploy 2.8.1 (patronage/launch: wordpress-shared/wp-deploy/deploy.sh)
-# Version: 2.8.1
+# wp-deploy 2.9.0 (patronage/launch: wordpress-shared/wp-deploy/deploy.sh)
+# Version: 2.9.0
 # Deploy WordPress by pushing a packaged commit to the host's Git remote.
 # Sites vendor this file unchanged, or install it with Composer as
 # patronage/launch-wp-deploy and run it through _build/ shims. Put site settings in _build/deploy.env.
@@ -44,9 +44,10 @@
 # _build/deploy.env.sample documents every setting.
 #
 # Layout: the WordPress folder is DEPLOY_WORDPRESS_DIR (default: the folder above
-# _build/). When it is a subfolder of the Git repo, WP Engine and Kinsta receive
-# a commit holding only that folder, and the Cloudways hook extracts only that
-# folder. When it is the repo root, the whole packaged tree is pushed.
+# _build/). When it is a subfolder of the Git repo, the deploy commit holds only
+# that folder: WP Engine and Kinsta receive it split to the folder's root, and
+# Cloudways receives it at its path, which the hook extracts. When it is the repo
+# root, the whole packaged tree is pushed.
 #
 # Hosts: Cloudways installs pushes with the repo's post-receive hook, which
 # reads deploy-hook.env (both written by install-hook). Kinsta installs them with
@@ -59,7 +60,7 @@
 
 set -euo pipefail
 
-WP_DEPLOY_VERSION="2.8.1"
+WP_DEPLOY_VERSION="2.9.0"
 
 # The kit's own folder, and the site's _build/ folder with its settings. They
 # are the same folder when the site copies or symlinks the kit. When Composer
@@ -506,12 +507,24 @@ package() {
 
   DEPLOY_TREE="$(git write-tree)"
   unset GIT_INDEX_FILE
+  [ -z "$WP_PREFIX" ] || only_wordpress_folder
   # No source parent: it would push every past version of the repo, old secrets included.
   DEPLOY_COMMIT="$(git commit-tree "$DEPLOY_TREE" -m "Deploy $(git rev-parse --short "$head") to $TARGET_NAME" \
     -m "Source: $head
 $WP_DEPLOY_TRAILER $WP_DEPLOY_VERSION")"
   log "Deploy commit $DEPLOY_COMMIT (source $head, $(git ls-tree -r --name-only "$DEPLOY_TREE" -- . | wc -l | tr -d ' ') files)"
   split_deploy_commit
+}
+
+# Cut DEPLOY_TREE down to the WordPress folder at its path. Files outside it,
+# such as another app in a monorepo or an auth.json at the repo root, are never
+# installed, and must not reach the host's Git repo either.
+only_wordpress_folder() {
+  local index="$TMP_DIR/folder-index"
+  GIT_INDEX_FILE="$index" git read-tree --prefix="$WP_PREFIX/" "$DEPLOY_TREE:$WP_PREFIX" ||
+    die "could not read $WP_PREFIX/ of the payload (is the payload empty?)"
+  DEPLOY_TREE="$(GIT_INDEX_FILE="$index" git write-tree)"
+  rm -f "$index"
 }
 
 # Sets PUSH_REF: the deploy commit, or on WP Engine and Kinsta a commit holding

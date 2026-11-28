@@ -14,7 +14,7 @@ The WordPress installs are not Workers. Each one runs on a WordPress host and de
 3. refuses the deploy if the payload holds `.env*`, `wp-config.php` or `wp-content/uploads/`;
 4. pushes to the host's Git remote, then checks that the host installed the commit.
 
-A deploy has succeeded only when the script exits 0 and prints `Deploy to <target> complete`. On Cloudways, a `post-receive` hook on the server installs only the app's own folder into the webroot.
+A deploy has succeeded only when the script exits 0 and prints `Deploy to <target> complete`. Every host receives only the app's own folder, never the rest of the monorepo; on Cloudways, a `post-receive` hook on the server installs it into the webroot.
 
 ## Each app's `_build` folder
 
