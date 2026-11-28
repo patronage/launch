@@ -884,6 +884,7 @@ run_case() {
    Version: 0.3 */"
   printf '<?php\n// Plugin Name: Server Only\n// Version: 2.0\n' >"$webroot/wp-content/plugins/server-only/server-only.php"
   [ "$layout" = root ] || write "$repo/frontend/app.js"
+  [ "$layout" = root ] || write "$repo/auth.json" root-secret
   # An older version of a deployed file, standing in for a secret in the repo's history.
   write "$wp/wp-content/themes/t/style.css" history-only-secret
   git -C "$repo" add -A
@@ -959,6 +960,11 @@ run_case() {
   check "$name: no source commit reaches the host" no_source_commits "$repo" "$server_git"
   check "$name: older file versions never reach the host" bash -c '! git --git-dir="$1" cat-file -e "$(printf "history-only-secret\n" | git hash-object --stdin)" 2>/dev/null' _ "$server_git"
   check "$name: the pushed tree is the payload" [ "$(git --git-dir="$server_git" rev-parse "$branch^{tree}")" = "$(git -C "$repo" rev-parse "$deploy_commit:$pushed_path")" ]
+  # Only the WordPress folder reaches the host: no other app, and no root auth.json.
+  if [ -n "$prefix" ]; then
+    [ "$host" != cloudways ] || check "$name: the Cloudways push holds only the WordPress folder" bash -c '[ -z "$(git --git-dir="$1" ls-tree -r --name-only "$2" | grep -v "^$3")" ]' _ "$server_git" "$branch" "$prefix"
+    check "$name: the root secret never reaches the host" bash -c '! git --git-dir="$1" cat-file -e "$(printf "root-secret\n" | git hash-object --stdin)" 2>/dev/null' _ "$server_git"
+  fi
   check "$name: deleted plugin is removed from the server" [ ! -e "$webroot/wp-content/plugins/removable" ]
   [ "$host" != wpengine ] || check "$name: the script removes files WP Engine left" grep -q "Removing 2 file(s)" <<<"$out"
   check "$name: wp-config.php, uploads and server-only plugins are kept" bash -c 'grep -q server-config "$1/wp-config.php" && [ -f "$1/wp-content/uploads/2026/photo.jpg" ] && [ -f "$1/wp-content/plugins/server-only/server-only.php" ]' _ "$webroot"
