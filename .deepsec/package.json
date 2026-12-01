@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "deepsec": "2.3.12"
+    "deepsec": "2.3.16"
   },
   "packageManager": "pnpm@12.21.0"
 }
