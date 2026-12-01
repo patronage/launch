@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "58e1068c592fadb7af880de3a4a7050e",
+    "content-hash": "845fd16944dd6b44d336f8440238a754",
     "packages": [
         {
             "name": "composer/installers",
@@ -654,10 +654,10 @@
         },
         {
             "name": "wordpress-plugin/formidable",
-            "version": "7.0",
+            "version": "7.1.1",
             "dist": {
                 "type": "zip",
-                "url": "https://downloads.wordpress.org/plugin/formidable.7.0.zip"
+                "url": "https://downloads.wordpress.org/plugin/formidable.7.1.1.zip"
             },
             "require": {
                 "composer/installers": "^2.2"
@@ -678,10 +678,10 @@
         },
         {
             "name": "wp-graphql/wp-graphql",
-            "version": "2.28.0",
+            "version": "2.29.0",
             "dist": {
                 "type": "zip",
-                "url": "https://github.com/wp-graphql/wp-graphql/releases/download/wp-graphql%2Fv2.28.0/wp-graphql.zip"
+                "url": "https://github.com/wp-graphql/wp-graphql/releases/download/wp-graphql%2Fv2.29.0/wp-graphql.zip"
             },
             "require": {
                 "composer/installers": "^2.2"
@@ -690,10 +690,10 @@
         },
         {
             "name": "wp-graphql/wp-graphql-acf",
-            "version": "3.2.1",
+            "version": "3.3.0",
             "dist": {
                 "type": "zip",
-                "url": "https://github.com/wp-graphql/wp-graphql/releases/download/wp-graphql-acf%2Fv3.2.1/wp-graphql-acf.zip"
+                "url": "https://github.com/wp-graphql/wp-graphql/releases/download/wp-graphql-acf%2Fv3.3.0/wp-graphql-acf.zip"
             },
             "require": {
                 "composer/installers": "^2.2"
@@ -702,10 +702,10 @@
         },
         {
             "name": "wp-graphql/wp-graphql-smart-cache",
-            "version": "2.4.1",
+            "version": "2.6.0",
             "dist": {
                 "type": "zip",
-                "url": "https://github.com/wp-graphql/wp-graphql/releases/download/wp-graphql-smart-cache%2Fv2.4.1/wp-graphql-smart-cache.zip"
+                "url": "https://github.com/wp-graphql/wp-graphql/releases/download/wp-graphql-smart-cache%2Fv2.6.0/wp-graphql-smart-cache.zip"
             },
             "require": {
                 "composer/installers": "^2.2"
