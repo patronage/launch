@@ -1,5 +1,11 @@
 # @patronage/access
 
+## 0.3.0
+
+### Minor Changes
+
+- 527b261: Adds `verifyForwardedUser` and `hasForwardedJwt`, for a CMS that trusts the Access JWT a gateway forwards in `X-Access-User-Jwt`: the gateway proof must verify before the JWT is checked, and a service token's identity is refused.
+
 ## 0.2.1
 
 ### Patch Changes

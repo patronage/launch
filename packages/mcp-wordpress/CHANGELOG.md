@@ -1,5 +1,11 @@
 # @patronage/mcp-wordpress
 
+## 0.3.2
+
+### Patch Changes
+
+- @patronage/mcp-core@0.3.1
+
 ## 0.3.1
 
 ### Patch Changes
