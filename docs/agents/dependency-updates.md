@@ -66,7 +66,7 @@ It has its own `package.json`, lockfile and `pnpm-workspace.yaml` (same age wind
 cd .deepsec && pnpm install --lockfile-only && pnpm install --frozen-lockfile --ignore-scripts && cd ..
 ```
 
-Revert `packageManager` in `.deepsec/package.json` if taze changed it, then rerun `pnpm install --lockfile-only` there (the lockfile records the pnpm version too: `grep -c pnpm/exe .deepsec/pnpm-lock.yaml` should match `main`). If `deepsec` moved, update the version in `.deepsec/README.md` (first line) and `.deepsec/scripts/scan.mjs` (`deepsec: "…"` in the result JSON). With Docker running, prove it with `pnpm security:scan` (about 30 seconds; `result.json` in the printed run directory names the DeepSec version).
+Revert `packageManager` in `.deepsec/package.json` if taze changed it, then rerun `pnpm install --lockfile-only` there. If DeepSec moved, update the version in `.deepsec/README.md`. Review the pinned CLI checksum and adaptation in `.deepsec/scripts/codex-coordinator.mjs` against the new release before updating the checksum. Run candidate discovery and the subscription fixture in the [DeepSec workflow](../../.deepsec/README.md).
 
 ## 4. Changeset
 

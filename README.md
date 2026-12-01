@@ -33,7 +33,7 @@ pnpm verify
 
 Contributor and agent rules are in [AGENTS.md](AGENTS.md).
 
-For an isolated DeepSec candidate scan, run `pnpm security:scan`. Model-backed review is unavailable. See the [security review workflow](.deepsec/README.md) for coverage limits and private handling of findings.
+Run `pnpm security:scan` for isolated DeepSec candidate discovery. The [security review workflow](.deepsec/README.md) covers the Codex subscription runner, containment checks, and private handling of findings.
 
 ## License
 

@@ -6,7 +6,7 @@ export default defineConfig({
   ai: { mode: "local", provider: "local" },
   dataDir: "/scanner/data",
   defaultAgent: "codex",
-  defaultModel: "gpt-6-astra",
+  defaultModel: "gpt-6.2-astra",
   defaultThinkingLevel: "xhigh",
   plugins: [launchMatchers],
   projects: [
