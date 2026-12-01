@@ -22,7 +22,7 @@ A procedure an unattended agent can follow once a week to move Launch's npm and 
 | Package | Held at | Why | Unblock when |
 | --- | --- | --- | --- |
 | `pg`, `@types/pg` (`apps/payload`) | 8.20.0 | `@payloadcms/db-postgres` pins both exactly. A second `@types/pg` fails the Payload typecheck. | db-postgres moves its pins. Match them. |
-| `@modelcontextprotocol/client`, `@modelcontextprotocol/server` (`packages/mcp-core`) | 2.0.0 | `agents` 0.21.0 pins them exactly (`pnpm peers check`). `agents` 0.33 is a 0.x major. | `agents` is upgraded in its own PR. |
+| `@modelcontextprotocol/client`, `@modelcontextprotocol/server` (`packages/mcp-core`) | 2.4.0 | `agents` 0.34.1 pins them exactly (`pnpm peers check`). Bump them only together with `agents`, whose 0.x minors are majors. | An `agents` upgrade in its own PR moves the pins. Match them. |
 | `packageManager` pnpm | 12.21.0 | See Rules. | A PR that also reruns `builds:configure` for each app. |
 | `wordpress/secure-custom-fields` | 6.9.8 | 6.9.9's GitHub release had no `secure-custom-fields.zip` asset (2026-11-12). | The asset URL returns 200. |
 
@@ -53,7 +53,7 @@ pnpm install
 pnpm peers check
 ```
 
-Compare `pnpm peers check` with `main`. A new unmet peer with an exact range (like `agents` wanting `@modelcontextprotocol/server` `2.0.0`) means the bump splits a package in two: hold it. Two existing warnings are expected (`oxc-transform-react` under docs-site, `esbuild` under apps/payload). Check that no catalog entry became a version (`git diff | grep catalog` shows nothing) and that vinext is still `1.4.x`.
+Compare `pnpm peers check` with `main`. A new unmet peer with an exact range (like `agents` wanting `@modelcontextprotocol/server` `2.4.0`) means the bump splits a package in two: hold it. Two existing warnings are expected (`oxc-transform-react` under docs-site, `esbuild` under apps/payload). Check that no catalog entry became a version (`git diff | grep catalog` shows nothing) and that vinext is still `1.4.x`.
 
 If `@playwright/test`/`playwright` moved, install its browser before the smoke tests: `pnpm --filter payload exec playwright install chromium`.
 
