@@ -1,4 +1,4 @@
-import type { EmDashSection } from "@launch/adapter-emdash";
+import type { EmDashFormBlock, EmDashSection } from "@launch/adapter-emdash";
 import type { Skin } from "@launch/content-model";
 import { Container, Section, Typography } from "@launch/ui";
 import type { ReactNode } from "react";
@@ -54,22 +54,30 @@ const LabelBand = ({ children }: { children: ReactNode }) => (
   </Section>
 );
 
-/**
- * One section rendered alone, through the same components pages use. Its
- * page's padding is dropped for the default, since a section that joins its
- * neighbour on the page would otherwise sit flush against the label.
- */
+/** The label over one specimen, such as "Dark". */
+export const SpecimenLabel = ({ children }: { children: ReactNode }) => (
+  <LabelBand>
+    <Typography as="h2" variant="eyebrow">
+      {children}
+    </Typography>
+  </LabelBand>
+);
+
+/** Page padding is dropped, or a section that joins its neighbour sits flush. */
+export const asSpecimen = <T extends EmDashSection | EmDashFormBlock>(
+  section: T,
+  skin: Skin
+): T => ({
+  ...section,
+  section_padding_bottom: undefined,
+  section_padding_top: undefined,
+  section_skin: skin,
+});
+
+/** One section rendered alone, through the same components pages use. */
 const Specimen = ({ section }: { section: EmDashSection }) => (
   <PageView
-    data={{
-      sections: [
-        {
-          ...section,
-          section_padding_bottom: undefined,
-          section_padding_top: undefined,
-        },
-      ],
-    }}
+    data={{ sections: [section] }}
     firstHeadingIsTitle={false}
     slug="component-library"
   />
@@ -175,9 +183,52 @@ const SkinSwitcher = ({
   );
 };
 
+/** The detail page's intro: name, description, where it's used, colours. */
+export const ComponentLibraryDetailIntro = ({
+  type,
+  example,
+  picked,
+}: Omit<DetailProps, "skins">) => (
+  <LibraryIntro
+    eyebrow={<a href={LIBRARY_PATH}>Component library</a>}
+    title={type.label}
+  >
+    <Typography className="mt-6 max-w-2xl" variant="lead">
+      {type.description}
+    </Typography>
+    {example ? (
+      <Typography className="mt-4" variant="muted">
+        This example is used on{" "}
+        <a
+          className="underline underline-offset-4"
+          href={pagePath(example.pageSlug)}
+        >
+          {pagePath(example.pageSlug)}
+        </a>
+        .
+      </Typography>
+    ) : null}
+    <SkinSwitcher basePath={`${LIBRARY_PATH}/${type.slug}`} picked={picked} />
+  </LibraryIntro>
+);
+
+/** Shown in place of specimens when no published page uses the section. */
+export const NoExample = () => (
+  <Section paddingTop="none" skin="light">
+    <Container>
+      <Typography variant="body-md">
+        No published page uses this section yet. Add one to a page to see it
+        here.
+      </Typography>
+    </Container>
+  </Section>
+);
+
 /**
  * /component-library/{slug}: one section type in each colour, then each of
- * its layout variants in the first colour shown.
+ * its layout variants in the first colour shown. Form sections render their
+ * specimens in Astro instead, since the forms plugin's form is an Astro
+ * component.
  */
 export const ComponentLibraryDetail = ({
   type,
@@ -185,73 +236,44 @@ export const ComponentLibraryDetail = ({
   skins,
   picked,
 }: DetailProps) => {
-  const basePath = `${LIBRARY_PATH}/${type.slug}`;
   const variantSkin = skins[0] ?? "light";
+
+  const section =
+    example && example.section._type !== "form" ? example.section : undefined;
 
   return (
     <>
-      <LibraryIntro
-        eyebrow={<a href={LIBRARY_PATH}>Component library</a>}
-        title={type.label}
-      >
-        <Typography className="mt-6 max-w-2xl" variant="lead">
-          {type.description}
-        </Typography>
-        {example ? (
-          <Typography className="mt-4" variant="muted">
-            This example is used on{" "}
-            <a
-              className="underline underline-offset-4"
-              href={pagePath(example.pageSlug)}
-            >
-              {pagePath(example.pageSlug)}
-            </a>
-            .
-          </Typography>
-        ) : null}
-        <SkinSwitcher basePath={basePath} picked={picked} />
-      </LibraryIntro>
-
-      {example ? (
+      <ComponentLibraryDetailIntro
+        example={example}
+        picked={picked}
+        type={type}
+      />
+      {section ? (
         <>
           {skins.map((skin) => (
             <div key={skin}>
-              <LabelBand>
-                <Typography as="h2" variant="eyebrow">
-                  {SKIN_LABELS[skin]}
-                </Typography>
-              </LabelBand>
-              <Specimen section={{ ...example.section, section_skin: skin }} />
+              <SpecimenLabel>{SKIN_LABELS[skin]}</SpecimenLabel>
+              <Specimen section={asSpecimen(section, skin)} />
             </div>
           ))}
           {type.variants.flatMap((option) =>
             option.values.map((variant) => (
               <div key={`${option.field}-${variant.value}`}>
-                <LabelBand>
-                  <Typography as="h2" variant="eyebrow">
-                    {option.label}: {variant.label} · {SKIN_LABELS[variantSkin]}
-                  </Typography>
-                </LabelBand>
+                <SpecimenLabel>
+                  {option.label}: {variant.label} · {SKIN_LABELS[variantSkin]}
+                </SpecimenLabel>
                 <Specimen
-                  section={{
-                    ...example.section,
-                    [option.field]: variant.value,
-                    section_skin: variantSkin,
-                  }}
+                  section={asSpecimen(
+                    { ...section, [option.field]: variant.value },
+                    variantSkin
+                  )}
                 />
               </div>
             ))
           )}
         </>
       ) : (
-        <Section paddingTop="none" skin="light">
-          <Container>
-            <Typography variant="body-md">
-              No published page uses this section yet. Add one to a page to see
-              it here.
-            </Typography>
-          </Container>
-        </Section>
+        <NoExample />
       )}
     </>
   );
