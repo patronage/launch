@@ -23,7 +23,7 @@ A procedure an unattended agent can follow once a week to move Launch's npm and 
 | --- | --- | --- | --- |
 | `pg`, `@types/pg` (`apps/payload`) | 8.20.0 | `@payloadcms/db-postgres` pins both exactly. A second `@types/pg` fails the Payload typecheck. | db-postgres moves its pins. Match them. |
 | `@modelcontextprotocol/client`, `@modelcontextprotocol/server` (`packages/mcp-core`) | 2.0.0 | `agents` 0.21.0 pins them exactly (`pnpm peers check`). `agents` 0.33 is a 0.x major. | `agents` is upgraded in its own PR. |
-| `packageManager` pnpm | 12.16.1 | See Rules. | A PR that also reruns `builds:configure` for each app. |
+| `packageManager` pnpm | 12.21.0 | See Rules. | A PR that also reruns `builds:configure` for each app. |
 | `wordpress/secure-custom-fields` | 6.9.8 | 6.9.9's GitHub release had no `secure-custom-fields.zip` asset (2026-11-12). | The asset URL returns 200. |
 
 ## 1. Set up
