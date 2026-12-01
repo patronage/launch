@@ -6,6 +6,7 @@ import * as migration_20261030_201407_heroes from './20261030_201407_heroes';
 import * as migration_20261110_222855_seo_redirects from './20261110_222855_seo_redirects';
 import * as migration_20261113_043418_payload_beta_8 from './20261113_043418_payload_beta_8';
 import * as migration_20261113_080320_trash from './20261113_080320_trash';
+import * as migration_20261201_223029_payload_beta_12 from './20261201_223029_payload_beta_12';
 
 export const migrations = [
   {
@@ -46,6 +47,11 @@ export const migrations = [
   {
     up: migration_20261113_080320_trash.up,
     down: migration_20261113_080320_trash.down,
-    name: '20261113_080320_trash'
+    name: '20261113_080320_trash',
+  },
+  {
+    up: migration_20261201_223029_payload_beta_12.up,
+    down: migration_20261201_223029_payload_beta_12.down,
+    name: '20261201_223029_payload_beta_12'
   },
 ];

@@ -2,7 +2,7 @@
 
 `deploy.sh` deploys a WordPress site by pushing a packaged commit to the host's Git remote. It works on Cloudways, WP Engine and Kinsta, with WordPress at the repo root or in a subfolder. `pull.sh` copies a site's database and uploads down from the host for local work (Cloudways so far; see [Pulls](#pulls)).
 
-This folder is the canonical copy. Every site runs it from its `_build/` folder, unchanged: a site outside this repo installs it with Composer (see [Composer](#composer)) or copies the files, and a WordPress app inside it, such as [`apps/cms-wordpress-headless`](../../apps/cms-wordpress-headless/_build), symlinks them. The script's second line names its version (`# wp-deploy 2.9.0 …`; the third, `# Version:`, is what `pnpm wp:release` reads), and `bash _build/deploy.sh --version` prints it. `pull.sh` carries the same version. Anything that differs between sites goes in `_build/deploy.env`, not in the script. Versions up to 2.4.0 lived in Patronage's earlier `launch-wordpress` repo.
+This folder is the canonical copy. Every site runs it from its `_build/` folder, unchanged: a site outside this repo installs it with Composer (see [Composer](#composer)) or copies the files, and a WordPress app inside it, such as [`apps/cms-wordpress-headless`](../../apps/cms-wordpress-headless/_build), symlinks them. The script's second line names its version (`# wp-deploy 2.8.1 …`; the third, `# Version:`, is what `pnpm wp:release` reads), and `bash _build/deploy.sh --version` prints it. `pull.sh` carries the same version. Anything that differs between sites goes in `_build/deploy.env`, not in the script. Versions up to 2.4.0 lived in Patronage's earlier `launch-wordpress` repo.
 
 ## Files
 
