@@ -52,6 +52,10 @@ pnpm --filter cms-wordpress-timber run setup   # http://localhost:8090
 node .agents/skills/launch-verify/scripts/verify.ts --help
 ```
 
+## Run a source security review
+
+Run `pnpm security:scan` for offline DeepSec candidate discovery. On macOS, `pnpm security:review` uses the Codex subscription for GPT‑6.2 Astra at `xhigh` and runs source inspection in an isolated OrbStack guest. Follow the [DeepSec setup and evidence handling instructions](https://github.com/patronage/launch/tree/main/.deepsec).
+
 ## Run these docs
 
 ```bash
