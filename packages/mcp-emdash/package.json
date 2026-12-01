@@ -1,6 +1,6 @@
 {
   "name": "@patronage/mcp-emdash",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "The EmDash connector for @patronage/mcp-core: EmDash's REST API read as the signed-in editor.",
   "license": "MIT",
   "repository": {
