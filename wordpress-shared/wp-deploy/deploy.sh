@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# wp-deploy 2.9.0 (patronage/launch: wordpress-shared/wp-deploy/deploy.sh)
-# Version: 2.9.0
+# wp-deploy 2.9.1 (patronage/launch: wordpress-shared/wp-deploy/deploy.sh)
+# Version: 2.9.1
 # Deploy WordPress by pushing a packaged commit to the host's Git remote.
 # Sites vendor this file unchanged, or install it with Composer as
 # patronage/launch-wp-deploy and run it through _build/ shims. Put site settings in _build/deploy.env.
@@ -60,7 +60,7 @@
 
 set -euo pipefail
 
-WP_DEPLOY_VERSION="2.9.0"
+WP_DEPLOY_VERSION="2.9.1"
 
 # The kit's own folder, and the site's _build/ folder with its settings. They
 # are the same folder when the site copies or symlinks the kit. When Composer
