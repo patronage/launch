@@ -40,7 +40,7 @@ const LibraryIntro = ({
 );
 
 /** A thin light band that labels what follows it. */
-const LabelBand = ({ children }: { children: ReactNode }) => (
+export const LabelBand = ({ children }: { children: ReactNode }) => (
   <Section
     as="div"
     className="border-t border-current/10 py-3"
@@ -135,12 +135,15 @@ export const ComponentLibraryIndex = ({ types, examples }: IndexProps) => (
 
 // One section type ------------------------------------------------------------------
 
-interface DetailProps {
+interface DetailIntroProps {
   type: LibrarySectionType;
   example: LibraryExample | undefined;
+  picked: Skin | undefined;
+}
+
+interface DetailProps extends DetailIntroProps {
   /** The skins to show, in order: one when picked with `?skin=`, else all. */
   skins: readonly Skin[];
-  picked: Skin | undefined;
 }
 
 const SkinSwitcher = ({
@@ -175,9 +178,58 @@ const SkinSwitcher = ({
   );
 };
 
+/** Shown in place of the specimens when no published page uses the type. */
+export const NoExample = () => (
+  <Section paddingTop="none" skin="light">
+    <Container>
+      <Typography variant="body-md">
+        No published page uses this section yet. Add one to a page to see it
+        here.
+      </Typography>
+    </Container>
+  </Section>
+);
+
+/**
+ * The heading of /component-library/{slug}: the type's name and description,
+ * the page its example comes from, and the colour switcher.
+ */
+export const ComponentLibraryDetailIntro = ({
+  type,
+  example,
+  picked,
+}: DetailIntroProps) => {
+  const basePath = `${LIBRARY_PATH}/${type.slug}`;
+
+  return (
+    <LibraryIntro
+      eyebrow={<a href={LIBRARY_PATH}>Component library</a>}
+      title={type.label}
+    >
+      <Typography className="mt-6 max-w-2xl" variant="lead">
+        {type.description}
+      </Typography>
+      {example ? (
+        <Typography className="mt-4" variant="muted">
+          This example is used on{" "}
+          <a
+            className="underline underline-offset-4"
+            href={pagePath(example.pageSlug)}
+          >
+            {pagePath(example.pageSlug)}
+          </a>
+          .
+        </Typography>
+      ) : null}
+      <SkinSwitcher basePath={basePath} picked={picked} />
+    </LibraryIntro>
+  );
+};
+
 /**
  * /component-library/{slug}: one section type in each colour, then each of
- * its layout variants in the first colour shown.
+ * its layout variants in the first colour shown. Forms are drawn by their
+ * page instead, through the forms plugin's Astro component.
  */
 export const ComponentLibraryDetail = ({
   type,
@@ -185,34 +237,20 @@ export const ComponentLibraryDetail = ({
   skins,
   picked,
 }: DetailProps) => {
-  const basePath = `${LIBRARY_PATH}/${type.slug}`;
   const variantSkin = skins[0] ?? "light";
+
+  const section =
+    example && example.section._type !== "form" ? example.section : undefined;
 
   return (
     <>
-      <LibraryIntro
-        eyebrow={<a href={LIBRARY_PATH}>Component library</a>}
-        title={type.label}
-      >
-        <Typography className="mt-6 max-w-2xl" variant="lead">
-          {type.description}
-        </Typography>
-        {example ? (
-          <Typography className="mt-4" variant="muted">
-            This example is used on{" "}
-            <a
-              className="underline underline-offset-4"
-              href={pagePath(example.pageSlug)}
-            >
-              {pagePath(example.pageSlug)}
-            </a>
-            .
-          </Typography>
-        ) : null}
-        <SkinSwitcher basePath={basePath} picked={picked} />
-      </LibraryIntro>
+      <ComponentLibraryDetailIntro
+        example={example}
+        picked={picked}
+        type={type}
+      />
 
-      {example ? (
+      {section ? (
         <>
           {skins.map((skin) => (
             <div key={skin}>
@@ -221,7 +259,7 @@ export const ComponentLibraryDetail = ({
                   {SKIN_LABELS[skin]}
                 </Typography>
               </LabelBand>
-              <Specimen section={{ ...example.section, section_skin: skin }} />
+              <Specimen section={{ ...section, section_skin: skin }} />
             </div>
           ))}
           {type.variants.flatMap((option) =>
@@ -234,7 +272,7 @@ export const ComponentLibraryDetail = ({
                 </LabelBand>
                 <Specimen
                   section={{
-                    ...example.section,
+                    ...section,
                     [option.field]: variant.value,
                     section_skin: variantSkin,
                   }}
@@ -244,14 +282,7 @@ export const ComponentLibraryDetail = ({
           )}
         </>
       ) : (
-        <Section paddingTop="none" skin="light">
-          <Container>
-            <Typography variant="body-md">
-              No published page uses this section yet. Add one to a page to see
-              it here.
-            </Typography>
-          </Container>
-        </Section>
+        <NoExample />
       )}
     </>
   );

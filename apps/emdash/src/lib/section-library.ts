@@ -5,12 +5,22 @@
  * the library shows what editors have built, not fixtures. Signed-in EmDash
  * users only.
  */
-import type { EmDashPageData, EmDashSection } from "@launch/adapter-emdash";
+import type {
+  EmDashFormBlock,
+  EmDashPageData,
+  EmDashSection,
+} from "@launch/adapter-emdash";
 import { SKINS } from "@launch/content-model";
 import type { Skin } from "@launch/content-model";
 import { getEmDashCollection } from "emdash";
 
 export const LIBRARY_PATH = "/component-library";
+
+/**
+ * A section the library can show. Forms render through the forms plugin's
+ * Astro component, so their page draws them apart from the other types.
+ */
+export type LibrarySection = EmDashSection | EmDashFormBlock;
 
 /** A layout option on a section type, and the values the editor offers. */
 export interface LibraryVariantOption {
@@ -22,7 +32,7 @@ export interface LibraryVariantOption {
 export interface LibrarySectionType {
   /** The URL segment under LIBRARY_PATH. */
   slug: string;
-  type: EmDashSection["_type"];
+  type: LibrarySection["_type"];
   label: string;
   description: string;
   /** Layout options that change how the section looks, besides its colour. */
@@ -104,6 +114,13 @@ export const SECTION_TYPES: readonly LibrarySectionType[] = [
     type: "call_to_action",
     variants: [],
   },
+  {
+    description: "A heading, a line of text and a form from the Forms plugin.",
+    label: "Form",
+    slug: "form",
+    type: "form",
+    variants: [],
+  },
 ];
 
 export const SKIN_LABELS: Record<Skin, string> = {
@@ -124,7 +141,7 @@ export const findSectionType = (
 export interface LibraryExample {
   /** The page the example comes from, so a viewer can see it in place. */
   pageSlug: string;
-  section: EmDashSection;
+  section: LibrarySection;
 }
 
 /** Home sorts first, as the page built to show the most section types, then by slug. */
@@ -152,11 +169,21 @@ export const getLibraryExamples = async (): Promise<
     for (const section of page.data.sections ?? []) {
       const known = SECTION_TYPES.some((entry) => entry.type === section._type);
 
-      if (known && !section.section_hidden && !found.has(section._type)) {
+      // A form section with no form picked draws nothing on its page either.
+      // SAFETY: `_type` "form" is the EmDashFormBlock shape.
+      const empty =
+        section._type === "form" && !(section as EmDashFormBlock).form;
+
+      if (
+        known &&
+        !empty &&
+        !section.section_hidden &&
+        !found.has(section._type)
+      ) {
         // SAFETY: the type was matched against SECTION_TYPES just above.
         found.set(section._type, {
           pageSlug: page.id,
-          section: section as EmDashSection,
+          section: section as LibrarySection,
         });
       }
     }

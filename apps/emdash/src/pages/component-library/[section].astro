@@ -2,17 +2,26 @@
 /**
  * One section type in the component library: the example in each colour (or
  * the one picked with `?skin=light|dark|accent`), then each layout variant.
- * Signed-in EmDash users only; not indexed.
+ * Forms render here through the forms plugin's Astro component, which the
+ * React library view can't draw. Signed-in EmDash users only; not indexed.
  */
 import { SKINS } from "@launch/content-model";
+import { Typography } from "@launch/ui";
 
-import { ComponentLibraryDetail } from "../../components/section-library-view";
+import FormSection from "../../components/form-section.astro";
+import {
+  ComponentLibraryDetail,
+  ComponentLibraryDetailIntro,
+  LabelBand,
+  NoExample,
+} from "../../components/section-library-view";
 import Site from "../../layouts/site.astro";
 import { requireEmDashUser } from "../../lib/library-access";
 import {
   findSectionType,
   getLibraryExamples,
   parseSkin,
+  SKIN_LABELS,
 } from "../../lib/section-library";
 
 const denied = requireEmDashUser(Astro);
@@ -28,14 +37,46 @@ if (!type) {
 }
 
 const picked = parseSkin(Astro.url.searchParams.get("skin"));
+const skins = picked ? [picked] : SKINS;
 const examples = await getLibraryExamples();
+
+const example = examples.get(type.type);
+
+const form =
+  example?.section._type === "form" && example.section.form
+    ? { ...example.section, form: example.section.form }
+    : undefined;
 ---
 
 <Site title={`${type.label} | Component library`} description={type.description}>
-  <ComponentLibraryDetail
-    example={examples.get(type.type)}
-    picked={picked}
-    skins={picked ? [picked] : SKINS}
-    type={type}
-  />
+  {
+    type.type === "form" ? (
+      <>
+        <ComponentLibraryDetailIntro example={example} picked={picked} type={type} />
+        {form ? (
+          skins.map((skin) => (
+            <div>
+              <LabelBand>
+                <Typography as="h2" variant="eyebrow">
+                  {SKIN_LABELS[skin]}
+                </Typography>
+              </LabelBand>
+              <FormSection
+                section={{
+                  ...form,
+                  section_padding_bottom: undefined,
+                  section_padding_top: undefined,
+                  section_skin: skin,
+                }}
+              />
+            </div>
+          ))
+        ) : (
+          <NoExample />
+        )}
+      </>
+    ) : (
+      <ComponentLibraryDetail example={example} picked={picked} skins={skins} type={type} />
+    )
+  }
 </Site>
