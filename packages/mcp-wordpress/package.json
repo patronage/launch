@@ -37,10 +37,10 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "5.20261112.1",
+    "@cloudflare/workers-types": "5.20261129.1",
     "@patronage/access": "workspace:*",
     "@types/node": "catalog:",
-    "evlog": "2.35.1",
+    "evlog": "2.39.0",
     "tsdown": "0.23.7",
     "vitest": "catalog:"
   },
