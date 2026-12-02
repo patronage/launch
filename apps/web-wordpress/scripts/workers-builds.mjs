@@ -20,6 +20,7 @@ await main(root, (ctx) =>
       "ACCESS_PREVIEW_AUD",
       "WORKER_LOGPUSH",
       "WORKER_TRACE_SAMPLING",
+      "VINEXT_KV_CACHE_ID",
     ],
     previews: true,
   })

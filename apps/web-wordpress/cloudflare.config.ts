@@ -8,6 +8,9 @@ import { bindings, defineConfig, defineWorker } from "cf/config";
 const domain = process.env.WORKER_DOMAIN;
 const previewsOnDomain = process.env.WORKER_DOMAIN_PREVIEWS === "true";
 
+// The ISR cache namespace is per account, so its id comes from the build.
+const kvCacheId = process.env.VINEXT_KV_CACHE_ID;
+
 // The cf CLI's typed Worker config, in place of wrangler.jsonc (see
 // docs/spikes/02-vinext-on-workers.md). The account comes from CLOUDFLARE_ACCOUNT_ID.
 export default defineConfig(({ isPreview }) => ({
@@ -33,10 +36,11 @@ export default defineConfig(({ isPreview }) => ({
       // from .env.local in local dev. They are never written to this file.
       HEADLESS_SECRET: bindings.secret(),
       IMAGES: bindings.images(),
-      // Production adopts the namespace created by the first deploy attempt.
-      // Previews keep their existing configuration without this resource id.
+      // Production binds the account's namespace by id (VINEXT_KV_CACHE_ID);
+      // without one, the first deploy creates it. Previews keep their
+      // existing configuration without a resource id.
       VINEXT_KV_CACHE: bindings.kv(
-        isPreview ? {} : { id: "d5b43cfa9e444ac2b772c7b042d6c641" }
+        isPreview || !kvCacheId ? {} : { id: kvCacheId }
       ),
       WORDPRESS_ACCESS_CLIENT_ID: bindings.secret(),
       WORDPRESS_ACCESS_CLIENT_SECRET: bindings.secret(),
