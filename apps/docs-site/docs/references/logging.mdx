@@ -1,21 +1,79 @@
 ---
 title: Logging
-description: Wide events from each Worker and security events from WordPress, kept as files in one R2 bucket per site through Logpush and Basin Pipelines.
+description: Wide events from each Worker and security events from WordPress, kept as tables in a Log catalog that Basin SQL can query, fed by Logpush and Basin Pipelines.
 ---
 
-Launch keeps a site's logs as files in one R2 bucket, the site's log bucket. Workers send theirs through Logpush, and WordPress on a host without Logpush sends its own through a Basin Pipelines stream. Logging is optional: with nothing configured, nothing is sent or stored, and nothing slows down.
+Launch keeps a site's logs as tables in a Log catalog: one R2 bucket with R2 Data Catalog on, and one namespace. Workers' wide events reach their table through Logpush and a Basin Pipelines stream, and WordPress posts its events to a stream of its own. Each pipeline turns records into typed rows on the way in, so a reader can query the tables with Basin SQL instead of unpacking JSON. Logging is optional: with nothing configured, nothing is sent or stored, and nothing slows down.
 
-Launch provides the plumbing: the event shapes, the Worker wrapper, the WordPress plugin and a provisioning script. Whatever reads the logs and decides what they mean, such as detection, alerting or dashboards, is out of scope.
+Launch provides the plumbing: the event shapes, the Worker wrapper, the WordPress plugin, the tables and a provisioning script. Whatever reads the logs and decides what they mean, such as detection, alerting or dashboards, is out of scope.
 
-## What lands in the bucket
+## What lands in the catalog
 
-| Source | How it gets there | Path |
+| Source | How it gets there | Where |
 | --- | --- | --- |
-| Each request to a Launch Worker | Workers Trace Events Logpush | `logpush/workers_trace_events/<date>/` |
-| Cloudflare audit logs and Access logins | Account Logpush jobs | `logpush/audit_logs_v2/<date>/`, `logpush/access_requests/<date>/` |
-| WordPress security events and the host's log files | Basin Pipelines stream | `events/wordpress/year=/month=/day=/` |
+| Each request to a Launch Worker | Workers Trace Events Logpush, into the worker stream | table `worker_events_v1` |
+| WordPress security events and the host's log files | The `patronage-logging` plugin, into the WordPress stream | table `wordpress_events_v1` |
+| Cloudflare audit logs and Access logins | Account Logpush jobs | files under `logpush/audit_logs_v2/<date>/`, `logpush/access_requests/<date>/` |
+| A zone's HTTP requests and firewall events | Zone Logpush jobs | files under `logpush/<dataset>/zone=<id>/<date>/` |
 
-Everything is gzipped JSON, one record per line. The files can be queried in place with a tool such as DuckDB.
+The tables are Apache Iceberg, so Basin SQL and any Iceberg engine can read them. The Cloudflare logs that are not tables stay gzipped NDJSON files in the same bucket. Basin SQL doesn't read those, but a tool such as DuckDB can query them where they are.
+
+Rows land a minute or more after the request. That suits hourly checks and weekly reports, not paging.
+
+## The tables
+
+Column names are the contract readers depend on. A stream's schema can't change once it exists, so a new column means a new `_v2` table next to the old one, and every row keeps the original event as a string in `raw`.
+
+`worker_events_v1` has one row per Worker wide event:
+
+| Column | Type | From the wide event |
+| --- | --- | --- |
+| `ts` | timestamp | `timestamp` |
+| `script`, `script_version`, `outcome` | string | the trace event's `ScriptName`, `ScriptVersion.Id` and `Outcome` |
+| `service`, `environment`, `version`, `level` | string | same name |
+| `request_id` | string | `requestId` |
+| `method`, `path` | string | same name (the path has no query string) |
+| `status` | int32 | `status` |
+| `duration_ms` | int64 | `durationMs` |
+| `cache` | string | `cache` |
+| `probe` | boolean | `probe` |
+| `colo`, `country` | string | same name |
+| `asn` | int64 | `asn` |
+| `mcp_method`, `mcp_tool`, `mcp_outcome`, `mcp_connector` | string | `mcp.*` |
+| `auth_outcome`, `actor` | string | `authentication.*` (the actor is an opaque id) |
+| `write_action`, `write_target`, `write_outcome` | string | `write.*` |
+| `approval_outcome` | string | `approval.outcome` |
+| `raw` | string | the wide event line |
+
+`wordpress_events_v1` has one row per WordPress action or host log line:
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `ts` | timestamp | the request's time, or the log line's |
+| `site`, `environment` | string | from the plugin's configuration |
+| `type` | string | `login.failed`, `plugin.activated`, `log.line` and so on |
+| `request_id` | string | Cloudflare ray ID when present |
+| `method`, `kind`, `path` | string | the request the action happened in |
+| `status` | int32 | the request's |
+| `duration_ms` | int64 | the request's |
+| `ip`, `user_agent` | string | the request's |
+| `user_id`, `subject_user_id` | int64 | who acted, and who it was done to |
+| `username` | string | the login tried, with an email address already hashed |
+| `object` | string | the plugin, theme, option, application password name or post the action names |
+| `from_value`, `to_value` | string | roles or statuses that changed |
+| `message`, `file` | string | `log.line` rows only |
+| `raw` | string | the action or line as sent |
+
+A query such as this one counts a day's slow pages by path:
+
+```sql
+SELECT path, count(*) AS slow
+FROM demo.worker_events_v1
+WHERE ts >= '2026-12-01T00:00:00Z' AND duration_ms > 1000
+GROUP BY path
+ORDER BY slow DESC
+LIMIT 20
+```
 
 ## Workers: one wide event per request
 
@@ -29,9 +87,9 @@ Three fields help with performance:
 
 The data cache fails quietly: vinext treats a KV read that fails as a miss and drops a write that fails, so the page still renders, just slower, and every later read goes back to WordPress. Each such failure also logs its own `data_cache.error` warning line with `cacheError: read` or `write` and the request's `requestId`. A stale read is served while vinext refreshes it in the background, after the request's event is out; if that refresh fails, it logs an `upstream.failed` error line with `afterResponse: true`, `upstream` and `requestId`, while the stale copy keeps serving until it expires. A rising miss rate with these lines points at the store or at WordPress, not at the page.
 
-That line goes wherever the Worker's console output goes. To keep it, build the Worker with `WORKER_LOGPUSH=true`, which turns on Logpush in its `cloudflare.config.ts`, and give the account a `workers_trace_events` job that writes to the log bucket. Each event arrives inside the trace record's `Logs` array.
+That line goes wherever the Worker's console output goes. To keep it, build the Worker with `WORKER_LOGPUSH=true`, which turns on Logpush in its `cloudflare.config.ts`, and give the account a `workers_trace_events` job that posts to the worker stream. Each event arrives as a string inside the trace record's `Logs` array. The pipeline unnests `Logs`, keeps the lines that parse as a wide event, and maps their fields to columns.
 
-No binding, token or extra request is involved, so the logging costs a Worker nothing at request time.
+No binding, token or extra request is involved in the Worker, so the logging costs a Worker nothing at request time.
 
 ## Scanner paths get a 404 before the app runs
 
@@ -67,36 +125,55 @@ The `patronage-logging` mu-plugin ships with both WordPress installs and stays o
 
 Anonymous reads are skipped. Cloudflare already sees that traffic.
 
-Requests never wait on the network. Events go to a spool file, and a server cron runs `wp patronage-logging ship` every five minutes. That command sends the spool, along with any new lines from the host's log files. The token can only send, so someone who takes over the server can't read or delete logs that were already shipped.
+Requests never wait on the network. Events go to a spool file, and a server cron runs `wp patronage-logging ship` every five minutes. That command sends the spool, along with any new lines from the host's log files, as rows of `wordpress_events_v1` to the WordPress stream. The token can only send, so someone who takes over the server can't read or delete logs that were already shipped.
 
 ## Turn it on for a site
 
-1. **Create the bucket and jobs.** Run the provision script with an API token (see its README for the permissions it needs):
+1. **Create the catalog, tables and jobs.** Run the provision script with an API token (see [its README](https://github.com/patronage/launch/blob/main/packages/logging/README.md#provision-a-log-catalog) for the permissions it needs):
 
    ```bash
-   pnpm --filter @patronage/launch-logging logging:provision --name <site> \
+   pnpm --filter @patronage/launch-logging logging:provision --name <name> \
      [--script <worker>]... [--no-account-logs] [--wordpress] [--zone <zone id>]
    ```
 
    It creates only what's missing:
-   - the bucket;
-   - the account Logpush jobs for Worker traces, audit logs and Access logins (with `--script`, the Worker job keeps only those Workers; with `--no-account-logs`, no audit or Access jobs);
-   - with `--zone`, that zone's HTTP request and firewall jobs;
-   - with `--wordpress`, the Basin stream, sink and pipeline, plus a send-only token.
+   - the bucket `<name>-logs`, with R2 Data Catalog on, and the namespace `<name>` with hyphens as underscores;
+   - the `worker_events_v1` stream, Iceberg sink and pipeline, and an account Logpush job of Worker trace events that posts to that stream (with `--script`, the job keeps only those Workers);
+   - the account Logpush jobs for audit logs and Access logins, as files (not with `--no-account-logs`);
+   - with `--zone`, that zone's HTTP request and firewall jobs, as files;
+   - with `--wordpress`, the `wordpress_events_v1` stream, sink and pipeline.
 
-   If you don't pass an R2 key pair, it creates one that can write only to the bucket and prints it once. With `--wordpress`, it also prints the two WordPress constants you'll need in step 3.
+   It creates a token only when something that needs it is created, and prints each one once: a send-only token for Logpush and WordPress, a catalog write token for the sinks, a read token for queries, and an R2 key pair for the file jobs. Store them and pass them back on later runs. Every run prints the settings for the MCP gateway's `logs` connector (`LOGS_CATALOG_ACCOUNT_ID`, `LOGS_CATALOG_BUCKET`, `LOGS_CATALOG_NAMESPACE`, `LOGS_READ_TOKEN`), and with `--wordpress` the two WordPress constants you'll need in step 3. `--dry-run` shows what it would create without changing anything.
 
 2. **Turn on Logpush for each Worker.** Set `WORKER_LOGPUSH=true` in the Worker's Workers Builds environment and redeploy.
 
 3. **Turn on WordPress.** Add `PATRONAGE_LOGGING_ENDPOINT` and `PATRONAGE_LOGGING_TOKEN` (and optionally `PATRONAGE_LOGGING_FILES`) to the server's `wp-config.php`. Then add the five-minute cron and check the setup with `wp patronage-logging status` and `wp patronage-logging test`.
 
-Without those two options, the jobs cover the whole account, which suits a site with its own Cloudflare account. On an account shared with other sites, pass each of the site's Workers with `--script` and add `--no-account-logs`, so one site's bucket doesn't collect every Worker's logs and the whole account's audit trail. The Launch demo is set up that way.
+A name can cover one site, all of Launch's Reference sites, or a client's site on its own account. Without `--script` and `--no-account-logs`, the jobs cover the whole account, which suits a site with its own Cloudflare account. On an account shared with other sites, pass each of the site's Workers with `--script` and add `--no-account-logs`, so one catalog doesn't collect every Worker's logs and the whole account's audit trail. The Launch demo is set up that way.
+
+A site provisioned before the Log catalog keeps its old Logpush job and WordPress stream: the new worker job has its own name, `<name>-worker-events-v1`, so both run side by side. Remove the old ones by hand once the tables are proven. Their files are not converted.
 
 ## Things to know
 
+- Basin SQL queries one bucket at a time, so one query can't join two catalogs. Catalogs on the same account share its Pipelines limits (20 streams, sinks and pipelines), and each catalog uses up to two of each.
+- The send token sits in the worker Logpush job's destination, visible to anyone with Logs read on the account. It can write into any stream on the account but read nothing.
+- Iceberg tables have no TTL and Basin SQL can't delete, so pruning old rows needs another engine or a move to new tables.
+- Logpush can't backfill, and drops logs while a job is failing.
 - The `cf` CLI can't create account Logpush jobs yet (`cf logpush account-jobs create` fails validation). The provision script calls the API directly, so it isn't affected.
-- Basin wraps each record in a `value` key. Unwrap it before reading the event.
 - On hosts where the cron user and the PHP-FPM user differ, as on Cloudways, the plugin's spool folder is shared with their common group. That way, whichever runs first doesn't lock out the other.
 - Zone HTTP request and firewall logs need a plan that includes them. The script tries each job and reports any the plan refuses.
+- Some API details aren't settled by Cloudflare's docs yet, such as the catalog sink type and the names of the send and Basin SQL token permissions. The [package README](https://github.com/patronage/launch/blob/main/packages/logging/README.md#what-cloudflares-docs-leave-open) lists what to check on a first run.
 
-The decision is [ADR 0016](https://github.com/patronage/launch/blob/main/docs/adr/0016-logs-to-r2-through-logpush.md), and the full research is [Wide-event logging and Logpush to R2](/research/logging-logpush).
+## Cloudflare docs
+
+The provisioning follows these pages:
+
+- Streams, sinks and pipelines: [Basin Pipelines](https://developers.cloudflare.com/basin-pipelines/), [Manage streams](https://developers.cloudflare.com/basin-pipelines/streams/manage-streams/), [Manage sinks](https://developers.cloudflare.com/basin-pipelines/sinks/manage-sinks/), [Manage pipelines](https://developers.cloudflare.com/basin-pipelines/pipelines/manage-pipelines/), and the API reference for [creating a stream](https://developers.cloudflare.com/api/resources/pipelines/subresources/streams/methods/create/), [creating a sink](https://developers.cloudflare.com/api/resources/pipelines/subresources/sinks/methods/create/) and [creating a pipeline](https://developers.cloudflare.com/api/resources/pipelines/methods/create_v1/).
+- Pipeline SQL: [SELECT statements](https://developers.cloudflare.com/basin-pipelines/sql-reference/select-statements/), [JSON functions](https://developers.cloudflare.com/basin-pipelines/sql-reference/scalar-functions/json/), [time and date functions](https://developers.cloudflare.com/basin-pipelines/sql-reference/scalar-functions/time-and-date/) and [data types](https://developers.cloudflare.com/basin-pipelines/sql-reference/sql-data-types/).
+- Sending to a stream: [Writing to streams](https://developers.cloudflare.com/basin-pipelines/streams/writing-to-streams/).
+- The catalog: [R2 Data Catalog](https://developers.cloudflare.com/r2/data-catalog/), [Manage catalogs](https://developers.cloudflare.com/basin-catalog/manage-catalogs/) and the API reference for [enabling a catalog](https://developers.cloudflare.com/api/resources/r2_data_catalog/methods/enable/).
+- Logpush: [HTTP destinations](https://developers.cloudflare.com/logs/logpush/logpush-job/enable-destinations/http/), [Pipelines as a destination](https://developers.cloudflare.com/logs/logpush/logpush-job/enable-destinations/pipelines/), [Logpush into Basin Pipelines](https://developers.cloudflare.com/basin-pipelines/streams/logpush/) and the [Workers trace events fields](https://developers.cloudflare.com/logs/logpush/logpush-job/datasets/account/workers_trace_events/).
+- Querying: [Basin SQL](https://developers.cloudflare.com/basin-sql/) and its [end-to-end tutorial](https://developers.cloudflare.com/basin-sql/tutorials/end-to-end-pipeline/).
+- Tokens: [R2 API tokens](https://developers.cloudflare.com/r2/api/tokens/), [API token permissions](https://developers.cloudflare.com/fundamentals/api/reference/permissions/) and [creating an account token](https://developers.cloudflare.com/api/resources/accounts/subresources/tokens/methods/create/).
+
+The decision is [ADR 0028](https://github.com/patronage/launch/blob/main/docs/adr/0028-logs-as-tables-in-a-log-catalog.md), which supersedes [ADR 0016](https://github.com/patronage/launch/blob/main/docs/adr/0016-logs-to-r2-through-logpush.md). The research behind the Logpush setup is [Wide-event logging and Logpush to R2](/research/logging-logpush).
