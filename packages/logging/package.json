@@ -1,7 +1,7 @@
 {
   "name": "@patronage/launch-logging",
   "version": "0.3.0",
-  "description": "Wide-event logging for Launch Workers with evlog, and provisioning for a site's log store: R2, Logpush jobs and a Basin Pipelines stream for WordPress.",
+  "description": "Wide-event logging for Launch Workers with evlog, and provisioning for a Log catalog: R2 Data Catalog tables fed by Basin Pipelines and Logpush.",
   "license": "MIT",
   "repository": {
     "type": "git",
