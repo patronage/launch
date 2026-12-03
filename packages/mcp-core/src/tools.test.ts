@@ -1347,6 +1347,7 @@ describe("execute on a deployment that does not require Approval", () => {
         executionId: "exec_1",
         outcome: "not_required",
       },
+      mcp: { connector: "wp", tool: "execute" },
       run: { executionId: "exec_1", status: "complete" },
       write: { outcome: "success", target: "pages/42" },
     });

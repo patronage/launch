@@ -118,12 +118,14 @@ export {
   createUpstreamTelemetry,
   numericHeader,
   readBoundedBody,
+  recordConnectorRequest,
   upstreamAuthHeaders,
   upstreamFetch,
   upstreamFetchBytes,
 } from "./upstream";
 
 export type {
+  ConnectorRequestRecord,
   JsonObject,
   JsonValue,
   UpstreamAuth,
