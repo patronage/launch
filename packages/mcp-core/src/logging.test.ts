@@ -445,7 +445,11 @@ describe("code-mode wide-event fields", () => {
 
   it("leaves mcp.connector out of a run that reached no connector", () => {
     const log = requestLogger();
-    recordRun(log, { calls: [], error: "Runtime unavailable", status: "error" });
+    recordRun(log, {
+      calls: [],
+      error: "Runtime unavailable",
+      status: "error",
+    });
     expect(log.getContext().mcp?.connector).toBeUndefined();
   });
 

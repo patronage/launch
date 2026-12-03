@@ -388,14 +388,19 @@ export const recordConnectorRequest = (
 ): void => {
   const path = boundedPath(record.url);
 
-  telemetry.requests.push({
+  const measurement: UpstreamRequestMeasurement = {
     durationMs: record.durationMs,
     method: record.method,
     outcome: record.outcome,
     path,
     status: record.status,
-    ...(record.errorCode ? { errorCode: record.errorCode } : {}),
-  });
+  };
+
+  if (record.errorCode) {
+    measurement.errorCode = record.errorCode;
+  }
+
+  telemetry.requests.push(measurement);
 
   const event: UpstreamRequestEvent = {
     connector: record.connector,

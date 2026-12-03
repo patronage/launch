@@ -35,6 +35,14 @@ const approvalRequired = !["", "false"].includes(
   process.env.APPROVAL_REQUIRED ?? ""
 );
 
+// The Log catalog the read-only `logs` connector queries through Basin SQL
+// (ADR 0028): the account, bucket and namespace `logging:provision` printed.
+// All three set turn the connector on, with the LOGS_READ_TOKEN secret.
+const logsAccountId = process.env.LOGS_CATALOG_ACCOUNT_ID ?? "";
+const logsBucket = process.env.LOGS_CATALOG_BUCKET ?? "";
+const logsNamespace = process.env.LOGS_CATALOG_NAMESPACE ?? "";
+const logsOn = Boolean(logsAccountId && logsBucket && logsNamespace);
+
 // What each wide event logs as its `environment`: `production` for a deploy,
 // `preview` for a build the shared deploy script marks as a Preview
 // (CLOUDFLARE_PREVIEW_BUILD), or DEPLOYMENT_ENVIRONMENT when it is set. Set
@@ -96,6 +104,13 @@ export default defineConfig({
       // approval shows beside it. Only the Payload connector uploads files.
       IMAGES: payloadOn && bindings.images(),
       LOADER: bindings.workerLoader(),
+      // The Log catalog, when this site has one, and the bucket-scoped read
+      // token Basin SQL accepts (the catalog's read token, never its write
+      // or send token).
+      LOGS_CATALOG_ACCOUNT_ID: bindings.text(logsAccountId),
+      LOGS_CATALOG_BUCKET: bindings.text(logsBucket),
+      LOGS_CATALOG_NAMESPACE: bindings.text(logsNamespace),
+      LOGS_READ_TOKEN: logsOn && bindings.secret(),
       MCP_ALLOWED_HOSTNAMES: bindings.text(domain ?? ""),
       // Payload, when this site has it: a Service binding to its Worker, or
       // its URL reached through Access with a service token.
