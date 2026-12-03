@@ -12,11 +12,16 @@
 #   DEPLOY_FORBIDDEN_PAYLOAD_REGEX  paths that make the hook refuse the payload
 # deploy.sh refuses to deploy when either installed file differs from the repo.
 #
-# Removes files deleted since the last commit this hook installed in full
-# (recorded in <git dir>/deploy-installed-rev), except protected paths, so a
-# push Git accepted but the hook refused doesn't hide its deletions from the
-# next one. Hooks take <git dir>/deploy.lock in turn, and one whose commit is no
-# longer the branch tip by then installs nothing.
+# Writes the payload files that differ from the server, and removes files
+# deleted since the last commit this hook installed in full (recorded in
+# <git dir>/deploy-installed-rev), except protected paths, so a push Git
+# accepted but the hook refused doesn't hide its deletions from the next one.
+# Git can't refuse a push here, so a failed install must not leave the webroot
+# half updated: the hook checks it can write in every folder it changes, copies
+# every file it replaces or removes into <git dir>/deploy-rollback/, and puts
+# them back if the install fails. An install killed partway is rolled back by
+# the next one first. Hooks take <git dir>/deploy.lock in turn, and one whose
+# commit is no longer the branch tip by then installs nothing.
 # Files that were never deployed from git (plugins installed on the server,
 # uploads, wp-config.php) are never touched.
 # Prints "DEPLOY_OK <rev>" only when everything succeeded; deploy.sh checks for it.
@@ -46,6 +51,7 @@ FORBIDDEN_REGEX="${DEPLOY_FORBIDDEN_PAYLOAD_REGEX:-(^|/)\.env(\.[^/]*)?$|(^|/)wp
 ENV_TEMPLATE_REGEX='(^|/)\.env\.(example|sample|dist|template)$'
 INSTALLED_FILE="$GIT_DIR/deploy-installed-rev"
 ATTEMPTED_FILE="$GIT_DIR/deploy-attempted-revs"
+ROLLBACK_DIR="$GIT_DIR/deploy-rollback"
 LOCK_FILE="$GIT_DIR/deploy.lock"
 LOCK_WAIT="${DEPLOY_LOCK_WAIT:-600}"
 
@@ -81,8 +87,81 @@ prune_empty_dirs() {
   done
 }
 
+# Read NUL-separated paths from stdin and print the folder each one sits in
+# (. for the webroot), NUL-separated: the folders whose entries a change to
+# them adds, replaces or removes.
+parent_dirs() {
+  local path
+  while IFS= read -r -d '' path; do
+    case "$path" in
+      */*) printf '%s\0' "${path%/*}" ;;
+      *) printf '.\0' ;;
+    esac
+  done | sort -zu
+}
+
+# Put the webroot back as it was before an install: every path the install
+# wrote or removed gets its saved copy back, and paths that didn't exist before
+# are removed. $1 is the install's rollback folder. Safe to run again.
+rollback() {
+  local dir="$1" path failed=0
+  [ -f "$dir/paths" ] || return 0
+  while IFS= read -r -d '' path; do
+    if [ -e "$dir/files/$path" ] || [ -L "$dir/files/$path" ]; then
+      if [ -d "$path" ] && [ ! -L "$path" ]; then
+        echo "Restoring $path failed: it is a folder now"
+        failed=1
+        continue
+      fi
+      # mv would follow a link to a folder and move the copy into it, so a
+      # link the install wrote is removed first.
+      mkdir -p -- "$(dirname -- "$path")" &&
+        cp -P -p -- "$dir/files/$path" "$path.deploy-restore.$$" &&
+        { [ ! -L "$path" ] || rm -f -- "$path"; } &&
+        mv -f -- "$path.deploy-restore.$$" "$path" ||
+        { rm -f -- "$path.deploy-restore.$$"; echo "Restoring $path failed"; failed=1; }
+    elif [ -L "$path" ] || { [ -e "$path" ] && [ ! -d "$path" ]; }; then
+      if rm -f -- "$path"; then
+        prune_empty_dirs "$(dirname -- "$path")"
+      else
+        echo "Removing $path failed"
+        failed=1
+      fi
+    fi
+  done <"$dir/paths"
+  return "$failed"
+}
+
+# Roll back installs that stopped partway (the hook was killed, or a rollback
+# failed). Each one listed in deploy-attempted-revs has a rollback folder.
+# Entries without one come from hooks before 2.10.0, which kept no copies:
+# their files are left in place and listed. Returns 1 when the webroot could
+# not be put back, and the install must not go ahead.
+recover() {
+  local rev installed legacy=""
+  [ -s "$ATTEMPTED_FILE" ] || { rm -rf -- "$ROLLBACK_DIR"; return 0; }
+  installed="$(installed_rev)"
+  while IFS= read -r rev; do
+    [ -n "$rev" ] || continue
+    # The hook stopped while recording this install as complete.
+    [ "$rev" != "$installed" ] || continue
+    if [ -f "$ROLLBACK_DIR/$rev/paths" ]; then
+      echo "An install of $rev stopped partway; putting back the files it changed"
+      rollback "$ROLLBACK_DIR/$rev" || {
+        echo "Rolling back $rev failed. Its saved copies are in $ROLLBACK_DIR/$rev."
+        return 1
+      }
+      rm -rf -- "${ROLLBACK_DIR:?}/$rev"
+    else
+      legacy="$legacy$rev"$'\n'
+    fi
+  done < <(awk '!seen[$0]++' "$ATTEMPTED_FILE")
+  printf '%s' "$legacy" >"$ATTEMPTED_FILE.$$" && mv -f "$ATTEMPTED_FILE.$$" "$ATTEMPTED_FILE" || return 1
+  LEGACY_REVS="$legacy"
+}
+
 deploy() {
-  local oldrev="$1" newrev="$2" prefix="" deleted forbidden path rel
+  local oldrev="$1" newrev="$2" prefix="" forbidden path rel work rev
   [ -z "$WORDPRESS_FOLDER" ] || prefix="$WORDPRESS_FOLDER/"
 
   if [ -z "$TARGET" ]; then
@@ -111,6 +190,18 @@ deploy() {
     return 1
   fi
 
+  # Put back what an earlier install that stopped partway changed, so this one
+  # starts from the last full install.
+  LEGACY_REVS=""
+  recover || { echo "Refusing to install over a webroot that could not be put back"; return 1; }
+
+  # Under the lock no other hook is running: clear what a killed one left.
+  rm -rf -- "$GIT_DIR"/deploy-work.* "$GIT_DIR"/deploy-index.*
+  work="$GIT_DIR/deploy-work.$$"
+  mkdir "$work" || { echo "Creating $work failed"; return 1; }
+  # shellcheck disable=SC2064 # expand now: the subshell's own copy of $work
+  trap "rm -rf -- '$work'" EXIT
+
   # Write the WordPress folder's files into the webroot with git itself, from a
   # temporary index of that folder's own tree, so they land at the webroot however
   # many folders deep it sits in the repo. On Cloudways, wp-content and its plugins
@@ -118,10 +209,8 @@ deploy() {
   # runs as. tar sets the mode of every folder in the archive, which only a folder's
   # owner may do, so it failed after writing every file. checkout-index only creates
   # folders that are missing and leaves existing ones alone.
-  index="$GIT_DIR/deploy-index.$$"
-  rm -f "$index" "$index.dirs" "$index.bad"
-  if ! GIT_INDEX_FILE="$index" git --git-dir="$GIT_DIR" read-tree "$newrev${prefix:+:$WORDPRESS_FOLDER}"; then
-    rm -f "$index"
+  export GIT_INDEX_FILE="$work/index"
+  if ! git --git-dir="$GIT_DIR" read-tree "$newrev${prefix:+:$WORDPRESS_FOLDER}"; then
     echo "Reading $newrev failed"
     return 1
   fi
@@ -131,63 +220,136 @@ deploy() {
   # a folder, or a payload folder on a file or a link.
   while IFS= read -r -d '' path; do
     if [ -d "$TARGET/$path" ] && [ ! -L "$TARGET/$path" ]; then
-      printf '    %s (a folder on the server)\n' "$path" >>"$index.bad"
+      printf '    %s (a folder on the server)\n' "$path" >>"$work/bad"
     fi
     rel="$path"
     while [ "${rel%/*}" != "$rel" ]; do
       rel="${rel%/*}"
       printf '%s\n' "$rel"
-    done >>"$index.dirs"
-  done < <(GIT_INDEX_FILE="$index" git --git-dir="$GIT_DIR" ls-files -z)
-  if [ -s "$index.dirs" ]; then
-    sort -u "$index.dirs" | while IFS= read -r rel; do
+    done >>"$work/dirs"
+  done < <(git --git-dir="$GIT_DIR" ls-files -z)
+  if [ -s "$work/dirs" ]; then
+    sort -u "$work/dirs" | while IFS= read -r rel; do
       if [ -L "$TARGET/$rel" ] || { [ -e "$TARGET/$rel" ] && [ ! -d "$TARGET/$rel" ]; }; then
         printf '    %s/ (a file or link on the server)\n' "$rel"
       fi
-    done >>"$index.bad"
+    done >>"$work/bad"
   fi
-  if [ -s "$index.bad" ]; then
+  if [ -s "$work/bad" ]; then
     echo "Refusing to install: payload paths collide with the server's files:"
-    cat "$index.bad"
-    rm -f "$index" "$index.dirs" "$index.bad"
+    cat "$work/bad"
     return 1
   fi
 
-  # From here on the webroot changes. Note the commit, so that if this install
-  # stops partway the next one also removes the files it wrote.
-  if ! printf '%s\n' "$newrev" >>"$ATTEMPTED_FILE"; then
-    rm -f "$index" "$index.dirs" "$index.bad"
-    echo "Writing $ATTEMPTED_FILE failed"
-    return 1
-  fi
-  if ! GIT_INDEX_FILE="$index" git --git-dir="$GIT_DIR" --work-tree="$TARGET" checkout-index -a -f; then
-    rm -f "$index" "$index.dirs" "$index.bad"
-    echo "Extracting $newrev failed"
-    return 1
-  fi
-  rm -f "$index" "$index.dirs" "$index.bad"
+  # The payload files that are missing on the server or differ from it: the
+  # only ones this install writes. The refresh hashes each server file once.
+  git --git-dir="$GIT_DIR" --work-tree="$TARGET" update-index -q --refresh >/dev/null 2>&1
+  git --git-dir="$GIT_DIR" --work-tree="$TARGET" diff-files --name-only -z >"$work/write" ||
+    { echo "Comparing $newrev with the webroot failed"; return 1; }
 
-  # Deleted since the last full install, plus anything an install that stopped
-  # partway since then wrote and this commit doesn't have.
-  deleted="$(
-    for rev in ${oldrev:+"$oldrev"} $(attempted_revs); do
-      [ "$rev" != "$newrev" ] || continue
-      git --git-dir="$GIT_DIR" diff --name-only --no-renames --diff-filter=D "$rev" "$newrev" -- "${prefix:-.}" || exit 1
-    done | sort -u
-  )" || { echo "Listing deleted files failed"; return 1; }
-  while IFS= read -r path; do
-    [ -n "$path" ] || continue
+  # Files deleted since the last full install, without protected paths, folders
+  # and files already gone.
+  if [ -n "$oldrev" ]; then
+    git --git-dir="$GIT_DIR" diff -z --name-only --no-renames --diff-filter=D "$oldrev" "$newrev" -- "${prefix:-.}" >"$work/deleted" ||
+      { echo "Listing deleted files failed"; return 1; }
+  fi
+  : >"$work/remove"
+  while IFS= read -r -d '' path; do
     rel="${path#"$prefix"}"
     if is_protected "$rel"; then
       echo "Keeping protected path $rel"
     elif [ -d "$rel" ] && [ ! -L "$rel" ]; then
       echo "Keeping $rel (now a directory)"
     elif [ -e "$rel" ] || [ -L "$rel" ]; then
-      rm -f -- "$rel" || { echo "Removing $rel failed"; return 1; }
-      echo "Removed $rel"
-      prune_empty_dirs "$(dirname "$rel")"
+      printf '%s\0' "$rel" >>"$work/remove"
     fi
-  done <<<"$deleted"
+  done < <(cat "$work/deleted" 2>/dev/null)
+
+  # A hook before 2.10.0 that stopped partway kept no copies, so the files it
+  # wrote can't be told from files that were on the server before it. Leave them.
+  for rev in $LEGACY_REVS; do
+    git --git-dir="$GIT_DIR" cat-file -e "$rev^{commit}" 2>/dev/null || continue
+    if [ -n "$oldrev" ]; then
+      git --git-dir="$GIT_DIR" diff -z --name-only --no-renames --diff-filter=A "$oldrev" "$rev" -- "${prefix:-.}"
+    else
+      git --git-dir="$GIT_DIR" ls-tree -z -r --name-only "$rev" -- "${prefix:-.}"
+    fi
+  done | sort -zu | while IFS= read -r -d '' path; do
+    rel="${path#"$prefix"}"
+    git --git-dir="$GIT_DIR" cat-file -e "$newrev:$path" 2>/dev/null && continue
+    if [ -f "$rel" ] || [ -L "$rel" ]; then
+      echo "Keeping $rel: an install before 2.10.0 that stopped partway may have written it, or it was on the server already. Check it, then remove it by hand or with deploy.sh prune."
+    fi
+  done
+
+  if [ ! -s "$work/write" ] && [ ! -s "$work/remove" ]; then
+    echo "The webroot already matches $newrev"
+    return 0
+  fi
+
+  # Refuse up front when the hook's user can't write in a folder whose entries
+  # the install changes (for a new folder, the nearest one that exists), rather
+  # than stop partway. Folders above them only need to be passable.
+  cat "$work/write" "$work/remove" | parent_dirs | while IFS= read -r -d '' path; do
+    while [ ! -e "$path" ] && [ "$path" != . ]; do path="$(dirname -- "$path")"; done
+    if [ ! -w "$path" ] || [ ! -x "$path" ]; then printf '    %s/\n' "$path"; fi
+  done | sort -u >"$work/unwritable"
+  if [ -s "$work/unwritable" ]; then
+    echo "Refusing to install: $(id -un 2>/dev/null || echo "this user") can't write in these folders:"
+    cat "$work/unwritable"
+    return 1
+  fi
+
+  # Keep a copy of every server file this install replaces or removes, so a
+  # failure puts the webroot back as it was instead of leaving old and new
+  # files mixed. Server-only files that a payload file replaces come back too.
+  rm -rf -- "${ROLLBACK_DIR:?}/$newrev"
+  mkdir -p "$ROLLBACK_DIR/$newrev/files" || { echo "Creating $ROLLBACK_DIR/$newrev failed"; return 1; }
+  cat "$work/write" "$work/remove" >"$ROLLBACK_DIR/$newrev/paths"
+  while IFS= read -r -d '' path; do
+    { [ -e "$path" ] || [ -L "$path" ]; } || continue
+    mkdir -p -- "$ROLLBACK_DIR/$newrev/files/$(dirname -- "$path")" &&
+      cp -P -p -- "$path" "$ROLLBACK_DIR/$newrev/files/$path" ||
+      { echo "Saving a copy of $path failed. Nothing was installed."; rm -rf -- "${ROLLBACK_DIR:?}/$newrev"; return 1; }
+  done <"$ROLLBACK_DIR/$newrev/paths"
+
+  # From here on the webroot changes. Note the install, so that if the hook is
+  # stopped partway the next one rolls it back first.
+  if ! printf '%s\n' "$newrev" >>"$ATTEMPTED_FILE"; then
+    rm -rf -- "${ROLLBACK_DIR:?}/$newrev"
+    echo "Writing $ATTEMPTED_FILE failed"
+    return 1
+  fi
+  if ! git --git-dir="$GIT_DIR" --work-tree="$TARGET" checkout-index -f -z --stdin <"$work/write"; then
+    echo "Extracting $newrev failed"
+    undo "$newrev"
+    return 1
+  fi
+  while IFS= read -r -d '' path; do
+    if ! rm -f -- "$path"; then
+      echo "Removing $path failed"
+      undo "$newrev"
+      return 1
+    fi
+    echo "Removed $path"
+    prune_empty_dirs "$(dirname -- "$path")"
+  done <"$work/remove"
+}
+
+# Roll back the install of $1 after it failed. When that works, the webroot is
+# as it was and the install is forgotten; otherwise the next install retries.
+undo() {
+  echo "Putting back the files this install changed"
+  if rollback "$ROLLBACK_DIR/$1"; then
+    rm -rf -- "${ROLLBACK_DIR:?}/$1"
+    rmdir -- "$ROLLBACK_DIR" 2>/dev/null
+    grep -vxF -- "$1" "$ATTEMPTED_FILE" >"$ATTEMPTED_FILE.$$"
+    mv -f "$ATTEMPTED_FILE.$$" "$ATTEMPTED_FILE"
+    [ -s "$ATTEMPTED_FILE" ] || rm -f "$ATTEMPTED_FILE"
+    echo "The webroot is back as it was before this install"
+  else
+    echo "ROLLBACK FAILED: the webroot has files from both commits. The next push retries the rollback first; copies are in $ROLLBACK_DIR/$1."
+  fi
 }
 
 # Hold the deploy lock until the hook exits: flock where the server has it,
@@ -226,21 +388,9 @@ installed_rev() {
   fi
 }
 
-# Commits whose install started writing the webroot since the last full
-# install, if Git still has them.
-attempted_revs() {
-  local rev
-  [ -f "$ATTEMPTED_FILE" ] || return 0
-  sort -u "$ATTEMPTED_FILE" | while IFS= read -r rev; do
-    if [ -n "$rev" ] && git --git-dir="$GIT_DIR" cat-file -e "$rev^{commit}" 2>/dev/null; then
-      printf '%s\n' "$rev"
-    fi
-  done
-}
-
 record_installed() {
   printf '%s\n' "$1" >"$INSTALLED_FILE.$$" && mv -f "$INSTALLED_FILE.$$" "$INSTALLED_FILE" &&
-    rm -f "$ATTEMPTED_FILE"
+    rm -f "$ATTEMPTED_FILE" && rm -rf -- "$ROLLBACK_DIR"
 }
 
 echo "Post-receive: triggered at $(date)"
