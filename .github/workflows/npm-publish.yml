@@ -14,6 +14,7 @@ on:
           - launch-wpgraphql
           - mcp-core
           - mcp-emdash
+          - mcp-logs
           - mcp-payload
           - mcp-wordpress
       version:
@@ -67,6 +68,7 @@ jobs:
             launch-wpgraphql) package_dir=packages/wpgraphql ;;
             mcp-core) package_dir=packages/mcp-core ;;
             mcp-emdash) package_dir=packages/mcp-emdash ;;
+            mcp-logs) package_dir=packages/mcp-logs ;;
             mcp-payload) package_dir=packages/mcp-payload ;;
             mcp-wordpress) package_dir=packages/mcp-wordpress ;;
             *) echo "Unsupported package" >&2; exit 1 ;;
