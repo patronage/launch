@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-10-31. Takes up the usage-reporting future work in [ADR 0014](0014-mcp-gateway-worker.md).
+Superseded by [ADR 0028](0028-logs-as-tables-in-a-log-catalog.md). Accepted, 2026-10-31. Took up the usage-reporting future work in [ADR 0014](0014-mcp-gateway-worker.md).
 
 ## Context
 
