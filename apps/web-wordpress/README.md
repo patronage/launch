@@ -51,7 +51,7 @@ See `.env.example`. `HEADLESS_SECRET` must match WordPress's. The preview user's
 
 ## CMS Access
 
-Production GraphQL and original-media requests use the same Cloudflare Access service token. Configure `WORDPRESS_ACCESS_CLIENT_ID`, `WORDPRESS_ACCESS_CLIENT_SECRET` and `WORDPRESS_ACCESS_PROOF_SECRET` as Worker runtime secrets. Set the public build variables `ACCESS_TEAM_DOMAIN` and `ACCESS_PREVIEW_AUD` for the preview Access application. Local WordPress can run without the service token.
+Production GraphQL and original-media requests use the same Cloudflare Access service token. Configure `WORDPRESS_ACCESS_CLIENT_ID`, `WORDPRESS_ACCESS_CLIENT_SECRET` and `WORDPRESS_ACCESS_PROOF_SECRET` as Worker runtime secrets. Set the public build variables `ACCESS_TEAM_DOMAIN` and `ACCESS_PREVIEW_AUD` for the preview Access application, and `VINEXT_KV_CACHE_ID` to the production ISR cache namespace on that account (left unset, the first deploy creates one). Local WordPress can run without the service token.
 
 Protect `/api/preview` and `/preview` on each active frontend hostname. Preview reads verify the editor's Access assertion, forward it with a gateway proof, and retain the WordPress application password and `no-store` behavior. The proof secret must match `PATRONAGE_ACCESS_PROOF_SECRET` in WordPress.
 
