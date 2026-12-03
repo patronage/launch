@@ -513,10 +513,12 @@ installed="$(cat "$BARE/deploy-installed-rev")"
 write "$WEBROOT/wp-content/plugins/kept/notes.txt" server-only-notes
 write "$WEBROOT/wp-content/plugins/kept/notes-link-target.txt"
 ln -s notes-link-target.txt "$WEBROOT/wp-content/plugins/kept/server-link"
+write "$WEBROOT/wp-content/plugins/kept/dir-link" server-dir-link
 kept_inode="$(ls -i "$WEBROOT/new-name.php" | awk '{print $1}')"
 write "$SRC/wordpress/wp-content/plugins/kept/kept.php" v3
 write "$SRC/wordpress/wp-content/plugins/kept/notes.txt" repo-notes
 write "$SRC/wordpress/wp-content/plugins/kept/server-link" repo-file
+ln -s . "$SRC/wordpress/wp-content/plugins/kept/dir-link"
 write "$SRC/wordpress/wp-content/plugins/half/new.php"
 git -C "$SRC" add -A
 git -C "$SRC" commit -qm half
@@ -527,6 +529,7 @@ check "hook: a failed install restores changed files" grep -qx v2 "$WEBROOT/wp-c
 check "hook: a failed install removes files it added" [ ! -e "$WEBROOT/wp-content/plugins/half" ]
 check "hook: a failed install restores a server-only file it replaced" grep -qx server-only-notes "$WEBROOT/wp-content/plugins/kept/notes.txt"
 check "hook: a failed install restores a server-only link it replaced" [ "$(readlink "$WEBROOT/wp-content/plugins/kept/server-link")" = notes-link-target.txt ]
+check "hook: a failed install restores a file it replaced with a link to a folder" bash -c '[ ! -L "$1" ] && grep -qx server-dir-link "$1"' _ "$WEBROOT/wp-content/plugins/kept/dir-link"
 check "hook: a failed install keeps the last installed commit" [ "$(cat "$BARE/deploy-installed-rev")" = "$installed" ]
 check "hook: a rolled-back install leaves nothing to recover" bash -c '[ ! -s "$1/deploy-attempted-revs" ] && [ ! -e "$1/deploy-rollback" ]' _ "$BARE"
 check "hook: a failed install removes its work folder" bash -c '! ls -d "$1"/deploy-work.* >/dev/null 2>&1' _ "$BARE"
@@ -536,7 +539,7 @@ out="$(failpush kill)"
 check "hook: a killed install reports failure" grep -q "Deployment failed" <<<"$out"
 check "hook: a killed install leaves files from both commits" grep -qx v3 "$WEBROOT/wp-content/plugins/kept/kept.php"
 check "hook: a killed install is noted" grep -qx "$(git -C "$SRC" rev-parse HEAD)" "$BARE/deploy-attempted-revs"
-git -C "$SRC" rm -q -r wordpress/wp-content/plugins/half wordpress/wp-content/plugins/kept/notes.txt wordpress/wp-content/plugins/kept/server-link
+git -C "$SRC" rm -q -r wordpress/wp-content/plugins/half wordpress/wp-content/plugins/kept/notes.txt wordpress/wp-content/plugins/kept/server-link wordpress/wp-content/plugins/kept/dir-link
 git -C "$SRC" commit -qm unhalf
 out="$(git -C "$SRC" push -q --force "$BARE" HEAD:refs/heads/main 2>&1 || true)"
 check "hook: the install after a killed one rolls it back first" grep -q "stopped partway; putting back" <<<"$out"
@@ -583,6 +586,13 @@ if [ "$(id -u)" != 0 ]; then
   git -C "$SRC" commit -qm unlocked
   git -C "$SRC" push -q --force "$BARE" HEAD:refs/heads/main >/dev/null 2>&1 || true
   rm -r "$WEBROOT/wp-content/plugins/locked"
+  # Folders above a changed file only need to be passable.
+  write "$SRC/wordpress/wp-content/plugins/kept/kept.php" v5
+  git -C "$SRC" commit -qam read-only-root
+  chmod 555 "$WEBROOT"
+  out="$(git -C "$SRC" push -q --force "$BARE" HEAD:refs/heads/main 2>&1 || true)"
+  chmod 755 "$WEBROOT"
+  check "hook: a read-only folder above the changed files is fine" bash -c 'grep -q DEPLOY_OK <<<"$1" && grep -qx v5 "$2"' _ "$out" "$WEBROOT/wp-content/plugins/kept/kept.php"
 fi
 
 # The client reads the last full install without picking up its own log lines.

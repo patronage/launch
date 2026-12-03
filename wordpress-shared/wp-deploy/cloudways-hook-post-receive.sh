@@ -87,16 +87,16 @@ prune_empty_dirs() {
   done
 }
 
-# Read NUL-separated paths from stdin and print each folder a change to them
-# writes in: their parents, up to and including the webroot (.), NUL-separated.
+# Read NUL-separated paths from stdin and print the folder each one sits in
+# (. for the webroot), NUL-separated: the folders whose entries a change to
+# them adds, replaces or removes.
 parent_dirs() {
   local path
   while IFS= read -r -d '' path; do
-    while [ "${path%/*}" != "$path" ]; do
-      path="${path%/*}"
-      printf '%s\0' "$path"
-    done
-    printf '.\0'
+    case "$path" in
+      */*) printf '%s\0' "${path%/*}" ;;
+      *) printf '.\0' ;;
+    esac
   done | sort -zu
 }
 
@@ -113,8 +113,11 @@ rollback() {
         failed=1
         continue
       fi
+      # mv would follow a link to a folder and move the copy into it, so a
+      # link the install wrote is removed first.
       mkdir -p -- "$(dirname -- "$path")" &&
         cp -P -p -- "$dir/files/$path" "$path.deploy-restore.$$" &&
+        { [ ! -L "$path" ] || rm -f -- "$path"; } &&
         mv -f -- "$path.deploy-restore.$$" "$path" ||
         { rm -f -- "$path.deploy-restore.$$"; echo "Restoring $path failed"; failed=1; }
     elif [ -L "$path" ] || { [ -e "$path" ] && [ ! -d "$path" ]; }; then
@@ -284,8 +287,9 @@ deploy() {
     return 0
   fi
 
-  # Refuse up front when the hook's user can't write in a folder the install
-  # changes, rather than stop partway.
+  # Refuse up front when the hook's user can't write in a folder whose entries
+  # the install changes (for a new folder, the nearest one that exists), rather
+  # than stop partway. Folders above them only need to be passable.
   cat "$work/write" "$work/remove" | parent_dirs | while IFS= read -r -d '' path; do
     while [ ! -e "$path" ] && [ "$path" != . ]; do path="$(dirname -- "$path")"; done
     if [ ! -w "$path" ] || [ ! -x "$path" ]; then printf '    %s/\n' "$path"; fi
