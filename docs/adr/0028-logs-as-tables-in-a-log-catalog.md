@@ -17,7 +17,7 @@ Basin Pipelines takes Workers Trace Events Logpush as a source and runs SQL on e
 - **Workers still need no binding.** Each Worker keeps printing one evlog wide event per request. One account Logpush job of `workers_trace_events`, filtered to the name's scripts, posts to the `worker_events_v1` stream with a send-only token in its destination URL. The pipeline unnests `Logs`, keeps lines that parse as a wide event, and maps fields to columns.
 - **WordPress sends rows that match its table.** The `patronage-logging` mu-plugin flattens each spooled request into one row per action, and each host log line into a `log.line` row, and posts them to the `wordpress_events_v1` stream with the same send-only token as before.
 - **Cloudflare logs that cannot be tables stay files.** `audit_logs_v2`, `access_requests`, and zone `http_requests` and `firewall_events` keep their Logpush jobs into the same bucket under `logpush/<dataset>/`. Basin SQL does not read them.
-- **Three tokens, each with one job.** A send-only Pipelines token (Logpush and WordPress), a catalog write token scoped to the bucket (the sinks), and a read token scoped to the bucket (Basin SQL and catalog reads, for whatever queries the logs). The script creates each only when missing and prints it once.
+- **A credential for each job.** A send-only Pipelines token (Logpush and WordPress), a catalog write token scoped to the bucket (the sinks), a read token scoped to the bucket (Basin SQL and catalog reads, for whatever queries the logs), and, only when a file job is created, ADR 0016's bucket-scoped R2 key pair for the Logpush file jobs. The script creates each only when missing and needed, and prints it once.
 - **Launch ships the tables, not what they mean.** Launch provisions the catalog, documents the columns, and gives the MCP gateway a read-only `logs` connector that runs the SQL a caller passes against one catalog. Saved queries, thresholds, reports and alerting live in the monitoring product, outside this repo.
 - **Off unless configured,** as in ADR 0016. With no Logpush job, no `WORKER_LOGPUSH`, no logging constants and no `logs` connector settings, nothing runs beyond the console line Workers Logs already keep.
 
@@ -36,7 +36,7 @@ Basin Pipelines takes Workers Trace Events Logpush as a source and runs SQL on e
 | `request_id` | string | wide event `requestId` |
 | `method`, `path` | string | wide event (path has no query) |
 | `status` | int32 | wide event |
-| `duration_ms` | int64 | wide event `duration` |
+| `duration_ms` | int64 | wide event `durationMs` (evlog's `duration` is text such as `12ms`) |
 | `cache` | string | wide event `cache` |
 | `probe` | boolean | wide event `probe` |
 | `colo`, `country` | string | wide event |
@@ -53,7 +53,7 @@ Basin Pipelines takes Workers Trace Events Logpush as a source and runs SQL on e
 | --- | --- | --- |
 | `ts` | timestamp | the request's time, or the log line's |
 | `site`, `environment` | string | from the plugin's configuration |
-| `type` | string | `login.failed`, `plugin.activated`, `log.line` and so on |
+| `type` | string | `login.failed`, `plugin.activated`, `log.line`, `request` (kept with no action), `actions.dropped` and so on |
 | `request_id` | string | Cloudflare ray id when present |
 | `method`, `kind`, `path`, `status` | string, string, string, int32 | the request the action happened in |
 | `duration_ms` | int64 | the request's |
@@ -65,7 +65,7 @@ Basin Pipelines takes Workers Trace Events Logpush as a source and runs SQL on e
 | `message`, `file` | string | `log.line` rows only |
 | `raw` | string | the action or line as sent |
 
-Column names are the contract readers depend on. The code that builds the streams is the authority for types; this table is kept in step with it.
+Only `ts`, `type` and `raw` are required; every other column may be null. Column names are the contract readers depend on. The code that builds the streams is the authority for types; this table is kept in step with it.
 
 ## Consequences
 
