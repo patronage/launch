@@ -25,7 +25,7 @@ function temp_dir(): string {
  * @param list<string> $files
  */
 function config( string $dir, array $files = array() ): Patronage_Logging_Config {
-	return new Patronage_Logging_Config( 'https://stream.example/ingest', 'token', $dir . '/spool', 'demo.example', $files, false );
+	return new Patronage_Logging_Config( 'https://stream.example/ingest', 'token', $dir . '/spool', 'demo.example', $files, false, 'staging' );
 }
 
 // Request context: no query strings, the right kind, Cloudflare's client IP.
@@ -104,7 +104,8 @@ $spool->append( array( 'type' => 'b' ) );
 $result = ( new Patronage_Logging_Shipper( $cfg, $working ) )->run();
 check( 2 === $result['events'], 'the retry sends the old and new events' );
 check( array() === ( glob( $cfg->spool_dir . '/claimed-*.php' ) ?: array() ), 'sent files are removed' );
-check( 'a' === ( $sent[0][0]['type'] ?? null ) && 'b' === ( $sent[1][0]['type'] ?? null ), 'oldest file goes first' );
+check( 'a' === ( json_decode( $sent[0][0]['raw'] ?? '', true )['type'] ?? null ) && 'b' === ( json_decode( $sent[1][0]['raw'] ?? '', true )['type'] ?? null ), 'oldest file goes first' );
+check( 'request' === ( $sent[0][0]['type'] ?? null ) && 2 === $result['rows'], 'a spooled event with no actions is one request row' );
 
 // Log files: only complete new lines, offsets kept, rotation restarts.
 $sent = array();
@@ -116,12 +117,13 @@ $shipper = new Patronage_Logging_Shipper( $cfg, $working );
 
 $result = $shipper->run();
 check( 2 === $result['lines'], 'ships complete lines only' );
-check( 'one' === ( $sent[0][0]['line'] ?? null ) && 'wordpress-server' === ( $sent[0][0]['source'] ?? null ), 'line records carry source and text' );
+check( 'one' === ( $sent[0][0]['message'] ?? null ) && 'log.line' === ( $sent[0][0]['type'] ?? null ), 'line rows carry type and text' );
+check( 'app.access.log' === ( $sent[0][0]['file'] ?? null ) && Patronage_Logging_Rows::COLUMNS === array_keys( $sent[0][0] ), 'line rows have every column' );
 
 file_put_contents( $log, " line\nthree\n", FILE_APPEND );
 $sent   = array();
 $result = $shipper->run();
-check( 2 === $result['lines'] && 'partial line' === ( $sent[0][0]['line'] ?? null ), 'resumes from the saved offset' );
+check( 2 === $result['lines'] && 'partial line' === ( $sent[0][0]['message'] ?? null ), 'resumes from the saved offset' );
 
 check( 0 === $shipper->run()['lines'], 'nothing new, nothing sent' );
 
@@ -129,7 +131,7 @@ unlink( $log );
 file_put_contents( $log, "rotated\n" );
 $sent   = array();
 $result = $shipper->run();
-check( 1 === $result['lines'] && 'rotated' === ( $sent[0][0]['line'] ?? null ), 'a rotated file starts again' );
+check( 1 === $result['lines'] && 'rotated' === ( $sent[0][0]['message'] ?? null ), 'a rotated file starts again' );
 
 $before = (string) file_get_contents( $cfg->spool_dir . '/files.json' );
 file_put_contents( $log, "four\n", FILE_APPEND );
@@ -148,6 +150,133 @@ $sizer = static function ( string $endpoint, string $body ) use ( &$sizes ): boo
 $result = ( new Patronage_Logging_Shipper( config( $dir, array( $big ) ), $sizer ) )->run();
 check( 500 === $result['lines'], 'every long line is sent' );
 check( count( $sizes ) > 1 && max( $sizes ) <= 3 * 1024 * 1024, 'long lines are split into batches under 3 MB' );
+
+// Rows: one per action, with the request copied onto each, matching wordpress_events_v1.
+$dir = temp_dir();
+$cfg = config( $dir );
+
+$event = array(
+	'actions'    => array(
+		array( 'type' => 'login.failed', 'username' => Patronage_Logging_Recorder::login_identifier( 'Editor@Example.org' ) ),
+		array( 'from' => array( 'subscriber', 'author' ), 'to' => 'administrator', 'type' => 'user.role_changed', 'userId' => 12 ),
+		array( 'plugin' => 'akismet/akismet.php', 'type' => 'plugin.activated' ),
+		array( 'from' => 'draft', 'postId' => 44, 'postType' => 'page', 'to' => 'publish', 'type' => 'content.status' ),
+		array( 'name' => 'deploy', 'type' => 'app_password.used', 'userId' => 9 ),
+		array( 'name' => 'ci', 'type' => 'app_password.created', 'userId' => 15 ),
+		array( 'option' => 'siteurl', 'type' => 'option.updated' ),
+		array( 'action' => 'update', 'items' => array( 'a/a.php', 'b/b.php' ), 'kind' => 'plugin', 'type' => 'code.updated' ),
+		array( 'operation' => 'UpdatePost', 'type' => 'graphql.mutation' ),
+		array( 'type' => 'theme.switched', 'theme' => 'Twenty Twenty-Six' ),
+		array( 'type' => 'logout', 'userId' => 0 ),
+	),
+	'durationMs' => 0,
+	'request'    => array(
+		'cfRay'     => 'abc123-DFW',
+		'ip'        => '203.0.113.9',
+		'kind'      => 'admin',
+		'method'    => 'POST',
+		'path'      => '/wp-admin/users.php',
+		'userAgent' => 'Mozilla/5.0',
+	),
+	'site'       => 'cms.example.org',
+	'source'     => 'wordpress',
+	'status'     => 302,
+	'timestamp'  => '2026-12-03T10:00:00.123Z',
+	'userId'     => 3,
+);
+$rows = Patronage_Logging_Rows::from_event( $event, $cfg );
+check( 11 === count( $rows ), 'one row per action' );
+
+$every_column = true;
+foreach ( $rows as $row ) {
+	$every_column = $every_column && Patronage_Logging_Rows::COLUMNS === array_keys( $row );
+}
+check( $every_column, 'every row has exactly the table columns, in order' );
+
+$failed = $rows[0];
+check( 'login.failed' === $failed['type'], 'type is the action type' );
+check( '2026-12-03T10:00:00.123Z' === $failed['ts'] && 'cms.example.org' === $failed['site'] && 'staging' === $failed['environment'], 'ts, site and environment' );
+check( 'abc123-DFW' === $failed['request_id'] && 'POST' === $failed['method'] && 'admin' === $failed['kind'] && '/wp-admin/users.php' === $failed['path'], 'request context is copied onto the row' );
+check( 302 === $failed['status'] && 0 === $failed['duration_ms'], 'status and duration are integers' );
+check( '203.0.113.9' === $failed['ip'] && 'Mozilla/5.0' === $failed['user_agent'], 'ip and user agent' );
+check( 3 === $failed['user_id'] && null === $failed['subject_user_id'], 'the request user acted' );
+check( str_starts_with( (string) $failed['username'], 'email-sha256:' ), 'a tried email stays hashed' );
+check( ! str_contains( strtolower( (string) json_encode( $rows ) ), 'editor@example.org' ), 'no row holds the email' );
+check( null === $failed['message'] && null === $failed['file'], 'message and file are for log lines only' );
+check( json_decode( $failed['raw'], true ) === $event['actions'][0], 'raw is the action as JSON' );
+
+$role = $rows[1];
+check( 3 === $role['user_id'] && 12 === $role['subject_user_id'], 'a role change names who did it and to whom' );
+check( 'subscriber,author' === $role['from_value'] && 'administrator' === $role['to_value'], 'roles become from and to values' );
+
+check( 'akismet/akismet.php' === $rows[2]['object'], 'a plugin is the object' );
+check( 'page:44' === $rows[3]['object'] && 'draft' === $rows[3]['from_value'] && 'publish' === $rows[3]['to_value'], 'a post is the object, statuses the values' );
+check( 9 === $rows[4]['user_id'] && null === $rows[4]['subject_user_id'] && 'deploy' === $rows[4]['object'], 'an app password used acts as its user' );
+check( 3 === $rows[5]['user_id'] && 15 === $rows[5]['subject_user_id'] && 'ci' === $rows[5]['object'], 'an app password created belongs to its subject' );
+check( 'siteurl' === $rows[6]['object'], 'an option is the object' );
+check( 'a/a.php,b/b.php' === $rows[7]['object'], 'updated items are the object' );
+check( 'UpdatePost' === $rows[8]['object'], 'a GraphQL operation is the object' );
+check( 'Twenty Twenty-Six' === $rows[9]['object'], 'a theme is the object' );
+check( 3 === $rows[10]['user_id'], 'a zero user id falls back to the request user' );
+
+// A request kept with no actions is one request row; an anonymous one has no user.
+$request_rows = Patronage_Logging_Rows::from_event(
+	array(
+		'actions'    => array(),
+		'durationMs' => 812,
+		'request'    => array( 'kind' => 'rest', 'method' => 'GET', 'path' => '/wp-json/wp/v2/posts' ),
+		'site'       => 'cms.example.org',
+		'status'     => 503,
+		'timestamp'  => '2026-12-03T10:00:01.000Z',
+		'userId'     => 0,
+	),
+	$cfg
+);
+check( 1 === count( $request_rows ) && 'request' === $request_rows[0]['type'], 'a kept request with no actions is one request row' );
+check( null === $request_rows[0]['user_id'] && null === $request_rows[0]['request_id'] && null === $request_rows[0]['ip'], 'missing values are null' );
+check( 503 === $request_rows[0]['status'] && 812 === $request_rows[0]['duration_ms'], 'a request row keeps status and duration' );
+
+$dropped = Patronage_Logging_Rows::from_event(
+	array( 'actions' => array( array( 'type' => 'logout', 'userId' => 4 ) ), 'actionsDropped' => 7, 'site' => '', 'timestamp' => '2026-12-03T10:00:02.000Z' ),
+	$cfg
+);
+check( 2 === count( $dropped ) && 'actions.dropped' === $dropped[1]['type'] && '7' === $dropped[1]['to_value'], 'dropped actions are counted in their own row' );
+check( 'demo.example' === $dropped[0]['site'], 'a spooled event without a site takes the configured one' );
+
+// Log lines: one log.line row each, with the line's own time when it has one.
+$line_row = Patronage_Logging_Rows::from_line( '203.0.113.9 - - [03/Dec/2026:10:00:00 -0500] "GET / HTTP/1.1" 200 12', 'nginx.access.log', $cfg );
+check( 'log.line' === $line_row['type'] && 'nginx.access.log' === $line_row['file'] && Patronage_Logging_Rows::COLUMNS === array_keys( $line_row ), 'a log line is a log.line row' );
+check( '2026-12-03T15:00:00.000Z' === $line_row['ts'], 'an access log time is read and moved to UTC' );
+check( array( 'file' => 'nginx.access.log', 'line' => $line_row['message'] ) === json_decode( $line_row['raw'], true ), 'raw is the line as JSON' );
+check( null === $line_row['request_id'] && null === $line_row['status'] && null === $line_row['user_id'], 'log lines carry no request columns' );
+check( '2026-12-03T10:00:00.000Z' === Patronage_Logging_Rows::line_time( '[03-Dec-2026 10:00:00 UTC] PHP Warning: x' ), 'a PHP error log time is read' );
+check( '2026-12-03T15:00:00.000Z' === Patronage_Logging_Rows::line_time( '[03-Dec-2026 10:00:00 America/New_York] PHP Notice: x' ), 'a PHP error log time zone is applied' );
+check( null === Patronage_Logging_Rows::line_time( 'no time here' ) && null === Patronage_Logging_Rows::line_time( '[03-Dec-2026 10:00:00 Not/AZone] x' ), 'a line without a known time has none' );
+
+// End to end: the recorder spools a request, the shipper sends its rows.
+function add_action(): void {}
+$dir  = temp_dir();
+$cfg  = config( $dir );
+$_SERVER['REQUEST_METHOD'] = 'POST';
+$_SERVER['REQUEST_URI']    = '/wp-login.php?redirect_to=%2Fwp-admin%2F';
+$_SERVER['HTTP_CF_RAY']    = 'ray-1';
+Patronage_Logging_Recorder::register( $cfg );
+Patronage_Logging_Recorder::on_login_failed( 'admin' );
+Patronage_Logging_Recorder::on_login_failed( 'someone@example.org' );
+Patronage_Logging_Recorder::flush();
+$sent   = array();
+$result = ( new Patronage_Logging_Shipper( $cfg, $working ) )->run();
+check( 1 === $result['events'] && 2 === $result['rows'], 'one spooled request ships as one row per action' );
+check( 'admin' === ( $sent[0][0]['username'] ?? null ) && 'login' === ( $sent[0][0]['kind'] ?? null ) && 'ray-1' === ( $sent[0][0]['request_id'] ?? null ), 'the shipped row carries the action and its request' );
+check( '/wp-login.php' === ( $sent[0][1]['path'] ?? null ) && ! str_contains( (string) json_encode( $sent ), 'someone@' ), 'no query string or email is shipped' );
+
+// Settings: PATRONAGE_LOGGING_ENVIRONMENT names the environment.
+check( 'production' === ( new Patronage_Logging_Config( 'e', 't', $dir, 's', array(), false ) )->environment, 'environment defaults to production' );
+define( 'PATRONAGE_LOGGING_ENDPOINT', 'https://stream.example/ingest' );
+define( 'PATRONAGE_LOGGING_TOKEN', 'token' );
+define( 'PATRONAGE_LOGGING_SPOOL_DIR', $dir . '/spool' );
+define( 'PATRONAGE_LOGGING_ENVIRONMENT', 'staging' );
+check( 'staging' === Patronage_Logging_Config::from_constants()?->environment, 'PATRONAGE_LOGGING_ENVIRONMENT sets the environment' );
 
 if ( $failures > 0 ) {
 	exit( 1 );

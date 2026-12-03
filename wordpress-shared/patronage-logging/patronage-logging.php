@@ -1,8 +1,8 @@
 <?php
 /**
  * Plugin Name: Patronage Logging
- * Description: Records security-relevant WordPress events as wide events and ships them, with the host's log files, to a Basin Pipelines stream. Does nothing unless configured.
- * Version: 1.0.0
+ * Description: Records security-relevant WordPress events and ships them, with the host's log files, as rows of the wordpress_events_v1 table to a Basin Pipelines stream. Does nothing unless configured.
+ * Version: 2.0.0
  * License: MIT
  */
 
@@ -25,6 +25,7 @@ final class Patronage_Logging_Config {
 		/** @var list<string> */
 		public readonly array $files,
 		public readonly bool $wp_cron,
+		public readonly string $environment = 'production',
 	) {}
 
 	public static function from_constants(): ?self {
@@ -44,7 +45,13 @@ final class Patronage_Logging_Config {
 			defined( 'PATRONAGE_LOGGING_SITE' ) ? (string) PATRONAGE_LOGGING_SITE : self::default_site(),
 			array_values( array_map( 'strval', is_array( $files ) ? $files : array( $files ) ) ),
 			defined( 'PATRONAGE_LOGGING_WP_CRON' ) && true === PATRONAGE_LOGGING_WP_CRON,
+			defined( 'PATRONAGE_LOGGING_ENVIRONMENT' ) && '' !== (string) PATRONAGE_LOGGING_ENVIRONMENT ? (string) PATRONAGE_LOGGING_ENVIRONMENT : self::default_environment(),
 		);
+	}
+
+	/** WordPress's own environment type (`WP_ENVIRONMENT_TYPE`), production by default. */
+	private static function default_environment(): string {
+		return function_exists( 'wp_get_environment_type' ) ? (string) wp_get_environment_type() : 'production';
 	}
 
 	/**
@@ -546,7 +553,258 @@ final class Patronage_Logging_Recorder {
 }
 
 /**
- * Sends spooled events and new lines from the host's log files to the stream.
+ * Flattens spooled request events and host log lines into rows of the
+ * `wordpress_events_v1` table (ADR 0028): one row per action, with the
+ * request's context copied onto it, one `request` row for a request kept with
+ * no actions, and one `log.line` row per log line. Every row has every column,
+ * null where it does not apply. Rows are built when shipping, not when
+ * spooling, so a spool written by an older version ships the same way.
+ */
+final class Patronage_Logging_Rows {
+	/** The table's columns, in the order ADR 0028 lists them. */
+	public const COLUMNS = array(
+		'ts',
+		'site',
+		'environment',
+		'type',
+		'request_id',
+		'method',
+		'kind',
+		'path',
+		'status',
+		'duration_ms',
+		'ip',
+		'user_agent',
+		'user_id',
+		'subject_user_id',
+		'username',
+		'object',
+		'from_value',
+		'to_value',
+		'message',
+		'file',
+		'raw',
+	);
+
+	/**
+	 * Actions done to a user, where the action's userId is that user and the
+	 * request's signed-in user is the one who acted. In every other action a
+	 * userId is the one who acted.
+	 */
+	private const SUBJECT_TYPES = array(
+		'app_password.created',
+		'app_password.deleted',
+		'user.created',
+		'user.deleted',
+		'user.role_changed',
+	);
+
+	/** Action fields that name the thing acted on, first match wins. */
+	private const OBJECT_FIELDS = array( 'plugin', 'theme', 'option', 'name', 'operation' );
+
+	private const FLAGS = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE;
+
+	/**
+	 * @param array<string,mixed> $event A spooled request event.
+	 * @return list<array<string,mixed>>
+	 */
+	public static function from_event( array $event, Patronage_Logging_Config $config ): array {
+		$request = isset( $event['request'] ) && is_array( $event['request'] ) ? $event['request'] : array();
+		$actor   = self::id_or_null( $event['userId'] ?? null );
+		$base    = self::empty_row(
+			array(
+				'duration_ms' => self::int_or_null( $event['durationMs'] ?? null ),
+				'environment' => $config->environment,
+				'ip'          => self::string_or_null( $request['ip'] ?? null ),
+				'kind'        => self::string_or_null( $request['kind'] ?? null ),
+				'method'      => self::string_or_null( $request['method'] ?? null ),
+				'path'        => self::string_or_null( $request['path'] ?? null ),
+				'request_id'  => self::string_or_null( $request['cfRay'] ?? null ),
+				'site'        => is_string( $event['site'] ?? null ) && '' !== $event['site'] ? $event['site'] : $config->site,
+				'status'      => self::int_or_null( $event['status'] ?? null ),
+				'ts'          => is_string( $event['timestamp'] ?? null ) ? $event['timestamp'] : self::now(),
+				'user_agent'  => self::string_or_null( $request['userAgent'] ?? null ),
+				'user_id'     => $actor,
+			)
+		);
+
+		$actions = isset( $event['actions'] ) && is_array( $event['actions'] ) ? array_values( array_filter( $event['actions'], 'is_array' ) ) : array();
+		$rows    = array();
+
+		foreach ( $actions as $action ) {
+			$rows[] = self::action_row( $base, $action, $actor );
+		}
+
+		$dropped = self::int_or_null( $event['actionsDropped'] ?? null );
+		if ( null !== $dropped && $dropped > 0 ) {
+			$rows[] = array_merge(
+				$base,
+				array(
+					'raw'      => self::json( array( 'count' => $dropped, 'type' => 'actions.dropped' ) ),
+					'to_value' => (string) $dropped,
+					'type'     => 'actions.dropped',
+				)
+			);
+		}
+
+		if ( array() === $rows ) {
+			$rows[] = array_merge(
+				$base,
+				array(
+					'raw'  => self::json( $event ),
+					'type' => 'request',
+				)
+			);
+		}
+
+		return $rows;
+	}
+
+	/**
+	 * @param array<string,mixed> $base
+	 * @param array<string,mixed> $action
+	 * @return array<string,mixed>
+	 */
+	private static function action_row( array $base, array $action, ?int $actor ): array {
+		$type    = is_string( $action['type'] ?? null ) && '' !== $action['type'] ? $action['type'] : 'unknown';
+		$user_id = self::id_or_null( $action['userId'] ?? null );
+		$subject = in_array( $type, self::SUBJECT_TYPES, true );
+
+		$row = array(
+			'from_value'      => self::value( $action['from'] ?? null ),
+			'object'          => self::object( $action ),
+			'raw'             => self::json( $action ),
+			'subject_user_id' => $subject ? $user_id : null,
+			'to_value'        => self::value( $action['to'] ?? null ),
+			'type'            => $type,
+			'user_id'         => $subject ? $actor : ( $user_id ?? $actor ),
+			'username'        => self::string_or_null( $action['username'] ?? null ),
+		);
+
+		return array_merge( $base, $row );
+	}
+
+	/**
+	 * The plugin, theme, option, app password name or GraphQL operation an
+	 * action names; a post as `<post type>:<id>`; updated plugins and themes
+	 * as a comma-separated list.
+	 *
+	 * @param array<string,mixed> $action
+	 */
+	private static function object( array $action ): ?string {
+		foreach ( self::OBJECT_FIELDS as $field ) {
+			$value = self::string_or_null( $action[ $field ] ?? null );
+			if ( null !== $value ) {
+				return $value;
+			}
+		}
+		$post_id = self::id_or_null( $action['postId'] ?? null );
+		if ( null !== $post_id ) {
+			$type = self::string_or_null( $action['postType'] ?? null ) ?? 'post';
+			return $type . ':' . $post_id;
+		}
+		if ( isset( $action['items'] ) && is_array( $action['items'] ) ) {
+			return self::value( $action['items'] );
+		}
+		return null;
+	}
+
+	/**
+	 * One row per line of a host log file.
+	 */
+	public static function from_line( string $line, string $file, Patronage_Logging_Config $config ): array {
+		$ts = self::line_time( $line ) ?? self::now();
+		return self::empty_row(
+			array(
+				'environment' => $config->environment,
+				'file'        => $file,
+				'message'     => $line,
+				'raw'         => self::json( array( 'file' => $file, 'line' => $line ) ),
+				'site'        => $config->site,
+				'ts'          => $ts,
+				'type'        => 'log.line',
+			)
+		);
+	}
+
+	/**
+	 * The time a line starts with, in the formats Cloudways' logs use: the
+	 * common log format (`[03/Dec/2026:10:00:00 +0000]`, access logs) and
+	 * PHP's error log (`[03-Dec-2026 10:00:00 UTC]`). Null when it has neither,
+	 * and the row takes the time it was shipped.
+	 */
+	public static function line_time( string $line ): ?string {
+		$head = substr( $line, 0, 300 );
+		if ( 1 === preg_match( '/\[(\d{2}\/[A-Za-z]{3}\/\d{4}:\d{2}:\d{2}:\d{2} [+-]\d{4})\]/', $head, $match ) ) {
+			$time = DateTimeImmutable::createFromFormat( '!d/M/Y:H:i:s O', $match[1] );
+		} elseif ( 1 === preg_match( '/^\[(\d{2}-[A-Za-z]{3}-\d{4} \d{2}:\d{2}:\d{2}) ([A-Za-z_\/+-]+)\]/', $head, $match ) ) {
+			try {
+				$time = DateTimeImmutable::createFromFormat( '!d-M-Y H:i:s', $match[1], new DateTimeZone( $match[2] ) );
+			} catch ( Exception ) {
+				$time = false;
+			}
+		} else {
+			return null;
+		}
+		if ( false === $time ) {
+			return null;
+		}
+		return $time->setTimezone( new DateTimeZone( 'UTC' ) )->format( 'Y-m-d\TH:i:s.v\Z' );
+	}
+
+	/**
+	 * @param array<string,mixed> $values
+	 * @return array<string,mixed>
+	 */
+	private static function empty_row( array $values ): array {
+		$row = array_fill_keys( self::COLUMNS, null );
+		foreach ( $values as $column => $value ) {
+			$row[ $column ] = $value;
+		}
+		return $row;
+	}
+
+	/** A role list joins with commas; anything else is a string, or null when empty. */
+	private static function value( mixed $value ): ?string {
+		if ( is_array( $value ) ) {
+			$value = implode( ',', array_map( 'strval', array_filter( $value, 'is_scalar' ) ) );
+		}
+		return self::string_or_null( $value );
+	}
+
+	private static function string_or_null( mixed $value ): ?string {
+		if ( ! is_scalar( $value ) || is_bool( $value ) ) {
+			return null;
+		}
+		$value = (string) $value;
+		return '' === $value ? null : $value;
+	}
+
+	private static function int_or_null( mixed $value ): ?int {
+		if ( is_int( $value ) ) {
+			return $value;
+		}
+		return is_string( $value ) && ctype_digit( $value ) ? (int) $value : null;
+	}
+
+	/** A user or post id; zero means none (an anonymous request), so it is null too. */
+	private static function id_or_null( mixed $value ): ?int {
+		$value = self::int_or_null( $value );
+		return null === $value || $value <= 0 ? null : $value;
+	}
+
+	private static function json( array $value ): string {
+		return (string) json_encode( $value, self::FLAGS );
+	}
+
+	private static function now(): string {
+		return gmdate( 'Y-m-d\TH:i:s.v\Z' );
+	}
+}
+
+/**
+ * Sends spooled events and new lines from the host's log files to the stream,
+ * as rows of the `wordpress_events_v1` table.
  * Runs from `wp patronage-logging ship` on a server cron, or from WP-Cron when
  * PATRONAGE_LOGGING_WP_CRON is true.
  */
@@ -568,7 +826,7 @@ final class Patronage_Logging_Shipper {
 	}
 
 	/**
-	 * @return array{events:int,lines:int,errors:list<string>}
+	 * @return array{events:int,lines:int,rows:int,errors:list<string>}
 	 */
 	public function run(): array {
 		$spool  = new Patronage_Logging_Spool( $this->config->spool_dir );
@@ -576,6 +834,7 @@ final class Patronage_Logging_Shipper {
 			'errors' => array(),
 			'events' => 0,
 			'lines'  => 0,
+			'rows'   => 0,
 		);
 
 		if ( ! $spool->ensure_dir() ) {
@@ -591,12 +850,17 @@ final class Patronage_Logging_Shipper {
 
 		try {
 			foreach ( $spool->claim() as $file ) {
-				$records = Patronage_Logging_Spool::read( $file );
-				if ( ! $this->send_all( $records ) ) {
+				$events = Patronage_Logging_Spool::read( $file );
+				$rows   = array();
+				foreach ( $events as $event ) {
+					array_push( $rows, ...Patronage_Logging_Rows::from_event( $event, $this->config ) );
+				}
+				if ( ! $this->send_all( $rows ) ) {
 					$result['errors'][] = 'sending events failed; will retry';
 					break;
 				}
-				$result['events'] += count( $records );
+				$result['events'] += count( $events );
+				$result['rows']   += count( $rows );
 				@unlink( $file ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
 			}
 
@@ -607,6 +871,7 @@ final class Patronage_Logging_Shipper {
 					continue;
 				}
 				$result['lines'] += $sent;
+				$result['rows']  += $sent;
 			}
 		} finally {
 			flock( $lock, LOCK_UN );
@@ -674,18 +939,11 @@ final class Patronage_Logging_Shipper {
 		$chunk = substr( $chunk, 0, $end + 1 );
 
 		$records = array();
-		$now     = gmdate( 'Y-m-d\TH:i:s.v\Z' );
 		foreach ( explode( "\n", rtrim( $chunk, "\n" ) ) as $line ) {
 			if ( '' === trim( $line ) ) {
 				continue;
 			}
-			$records[] = array(
-				'file'      => basename( $path ),
-				'line'      => substr( $line, 0, self::MAX_LINE_LENGTH ),
-				'site'      => $this->config->site,
-				'source'    => 'wordpress-server',
-				'timestamp' => $now,
-			);
+			$records[] = Patronage_Logging_Rows::from_line( substr( rtrim( $line, "\r" ), 0, self::MAX_LINE_LENGTH ), basename( $path ), $this->config );
 		}
 
 		if ( ! $this->send_all( $records ) ) {
@@ -775,7 +1033,7 @@ final class Patronage_Logging_Command {
 		foreach ( $result['errors'] as $error ) {
 			WP_CLI::warning( $error );
 		}
-		WP_CLI::log( sprintf( 'Sent %d events and %d log lines.', $result['events'], $result['lines'] ) );
+		WP_CLI::log( sprintf( 'Sent %d events and %d log lines as %d rows.', $result['events'], $result['lines'], $result['rows'] ) );
 	}
 
 	/**
@@ -790,6 +1048,7 @@ final class Patronage_Logging_Command {
 		$shipper = new Patronage_Logging_Shipper( $config );
 		WP_CLI::log( 'Logging is on.' );
 		WP_CLI::log( 'Site: ' . $config->site );
+		WP_CLI::log( 'Environment: ' . $config->environment );
 		WP_CLI::log( 'Spool: ' . $config->spool_dir );
 		WP_CLI::log( 'WP-Cron shipping: ' . ( $config->wp_cron ? 'on' : 'off' ) );
 		foreach ( $shipper->log_files() as $path ) {
@@ -812,7 +1071,7 @@ final class Patronage_Logging_Command {
 		if ( array() !== $result['errors'] ) {
 			WP_CLI::error( implode( '; ', $result['errors'] ) );
 		}
-		WP_CLI::success( sprintf( 'Sent %d events.', $result['events'] ) );
+		WP_CLI::success( sprintf( 'Sent %d events as %d rows.', $result['events'], $result['rows'] ) );
 	}
 }
 
