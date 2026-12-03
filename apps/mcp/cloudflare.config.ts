@@ -35,6 +35,15 @@ const approvalRequired = !["", "false"].includes(
   process.env.APPROVAL_REQUIRED ?? ""
 );
 
+// What each wide event logs as its `environment`: `production` for a deploy,
+// `preview` for a build the shared deploy script marks as a Preview
+// (CLOUDFLARE_PREVIEW_BUILD), or DEPLOYMENT_ENVIRONMENT when it is set. Set
+// DEPLOYMENT_ENVIRONMENT=development in .dev.vars for `vite dev`, which
+// otherwise logs as production.
+const deploymentEnvironment =
+  process.env.DEPLOYMENT_ENVIRONMENT ||
+  (process.env.CLOUDFLARE_PREVIEW_BUILD === "true" ? "preview" : "production");
+
 // Turns on the maintainer's /mcp/feedback routes, and with them the
 // FEEDBACK_MAINTAINER_TOKEN secret. Agents can submit feedback either way.
 const feedbackMaintainerOn = process.env.FEEDBACK_MAINTAINER === "true";
@@ -74,9 +83,8 @@ export default defineConfig({
       // Only a site that holds writes for approval has any to sign.
       APPROVAL_CSRF_SECRET: approvalRequired && bindings.secret(),
       APPROVAL_REQUIRED: bindings.text(approvalRequired ? "true" : "false"),
-      DEPLOYMENT_ENVIRONMENT: bindings.text(
-        process.env.DEPLOYMENT_ENVIRONMENT ?? "development"
-      ),
+      // The wide event's `environment` and `deployment.environment`.
+      DEPLOYMENT_ENVIRONMENT: bindings.text(deploymentEnvironment),
       // Sent as X-Feedback-Maintainer-Token on the /mcp/feedback routes.
       FEEDBACK_MAINTAINER_TOKEN: feedbackMaintainerOn && bindings.secret(),
       // Runs the model's code in a Dynamic Worker (paid plan, open beta).
