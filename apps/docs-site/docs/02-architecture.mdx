@@ -18,7 +18,7 @@ docs/              Engineering notes: decision records in docs/adr/, research in
 | `web-wordpress` | The vinext front-end for headless WordPress, deployed as a Worker. |
 | `payload` | Payload as one vinext app on Workers: the admin, plus front-end pages that read through the Local API. |
 | `cms-wordpress-timber` | A traditional WordPress install with a Timber theme. It shares design tokens with the others, not components. See [Traditional WordPress](/references/timber-wordpress). |
-| `mcp` | Launch's deployment of the MCP gateway Worker, behind Access, with its WordPress and Payload connectors. See [MCP server](/references/mcp). |
+| `mcp` | Launch's deployment of the MCP gateway Worker, behind Access, with its WordPress, Payload, EmDash and logs connectors. See [MCP server](/references/mcp). |
 | `docs-site` | This site. |
 
 ## Shared packages
@@ -33,7 +33,7 @@ docs/              Engineering notes: decision records in docs/adr/, research in
 - **`sections-preview`**: a parity test and a static page that render the same page from both CMSs side by side.
 - **`demo-content`**: the placeholder images and their alt text that every CMS's seed uses.
 - **`images`**: published to npm as `@patronage/launch-images`. Serves CMS images through the Cloudflare Images binding, on one same-origin route, at a fixed set of widths that adapters offer as a `srcset`, optionally cropped to a fixed set of aspect ratios around a focal point. SVG and PDF uploads pass through the same route unresized, SVG in a script-free sandbox.
-- **`mcp-core`**, **`mcp-wordpress`**, **`mcp-payload`** and **`mcp-emdash`**: the MCP gateway and its three connectors, published to npm under `@patronage`. `apps/mcp` deploys them. See [MCP server](/references/mcp).
+- **`mcp-core`**, **`mcp-wordpress`**, **`mcp-payload`**, **`mcp-emdash`** and **`mcp-logs`**: the MCP gateway and its four connectors, published to npm under `@patronage`. `apps/mcp` deploys them. See [MCP server](/references/mcp).
 
 ## Shared WordPress code
 
