@@ -125,7 +125,7 @@ The `patronage-logging` mu-plugin ships with both WordPress installs and stays o
 
 Anonymous reads are skipped. Cloudflare already sees that traffic.
 
-Requests never wait on the network. Events go to a spool file, and a server cron runs `wp patronage-logging ship` every five minutes. That command sends the spool, along with any new lines from the host's log files, as rows of `wordpress_events_v1` to the WordPress stream. The token can only send, so someone who takes over the server can't read or delete logs that were already shipped.
+Requests never wait on the network. Events go to a spool file, and a server cron runs `wp patronage-logging ship` every five minutes. That command sends the spool, along with any new lines from the host's log files, as rows of the `wordpress_events_v1` table: one row per action with the request's method, path, status, IP and ray id copied onto it, and one `log.line` row per log line. The plugin's [README](https://github.com/patronage/launch/tree/main/wordpress-shared/patronage-logging#rows) maps each action's fields to columns. The token can only send, so someone who takes over the server can't read or delete logs that were already shipped.
 
 ## Turn it on for a site
 

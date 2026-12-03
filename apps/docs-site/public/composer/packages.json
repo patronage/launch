@@ -250,6 +250,36 @@
         "extra": {
           "installer-name": "patronage-logging"
         }
+      },
+      "2.0.0": {
+        "dist": {
+          "shasum": "e91fa75b56f003910a75cc16808402865a64086d",
+          "type": "zip",
+          "url": "https://launch.patronage.com/composer/dist/launch-logging/2.0.0.zip"
+        },
+        "name": "patronage/launch-logging",
+        "version": "2.0.0",
+        "description": "Records security-relevant WordPress events and ships them, with the host's log files, as table rows to a Basin Pipelines stream.",
+        "type": "wordpress-muplugin",
+        "license": "MIT",
+        "homepage": "https://launch.patronage.com/references/wordpress-plugins",
+        "authors": [
+          {
+            "name": "Patronage",
+            "homepage": "https://patronage.org"
+          }
+        ],
+        "support": {
+          "source": "https://github.com/patronage/launch/tree/main/wordpress-shared/patronage-logging",
+          "docs": "https://launch.patronage.com/references/wordpress-plugins"
+        },
+        "require": {
+          "php": ">=8.1",
+          "composer/installers": "^2.2"
+        },
+        "extra": {
+          "installer-name": "patronage-logging"
+        }
       }
     },
     "patronage/launch-wp-deploy": {

@@ -1,6 +1,6 @@
 {
   "name": "patronage/launch-logging",
-  "description": "Records security-relevant WordPress events as wide events and ships them, with the host's log files, to a Basin Pipelines stream.",
+  "description": "Records security-relevant WordPress events and ships them, with the host's log files, as table rows to a Basin Pipelines stream.",
   "type": "wordpress-muplugin",
   "license": "MIT",
   "homepage": "https://launch.patronage.com/references/wordpress-plugins",
