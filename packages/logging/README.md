@@ -7,6 +7,7 @@ Logging is optional. With nothing configured, each Worker prints one JSON line p
 | Export | Use |
 | --- | --- |
 | `withRequestLog(entry, { service })` | Wrap a Worker's fetch entry (vinext's and EmDash's included; a `fetch` typed with the runtime's full `ExecutionContext` fits) so every request emits one evlog wide event as a JSON console line: method, path without the query, status, duration, `cf-ray`, colo, country and ASN, plus `cache` (vinext's page cache result: `HIT`, `STALE` or `MISS`) and `upstream` totals. Build assets are skipped. Other handlers on the entry are kept. |
+| `withRequestLog(entry, { service, identify })` and `accessIdentity()` | `identify` names who signed in as `authentication` on the event (`outcome` `allowed` or `denied`, an opaque `actor`, and `method` `access` or `gateway`), never an email. `accessIdentity()`, from `@patronage/launch-logging/access`, verifies the Cloudflare Access token a request carries, the browser's or the one the MCP gateway forwards, against the Worker's `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD` and `ACCESS_GATEWAY_AUD`. Its `actor` is the same id the MCP gateway records for that person. Payload and EmDash use it. |
 | `withProbeGuard(entry, { allow?, extra? })` | Answer scanner paths (`/.env`, `/wp-login.php`, `/cgi-bin/…`) with an empty 404 without calling the entry. Also at `@patronage/launch-logging/probe`, which imports nothing, with `isProbePath(pathname, options?)`. See [Probe guard](#probe-guard). |
 | `timeUpstream(name, work)` | Time a call to an upstream and add it to the request's `upstream.<name>` as `{ calls, errors, ms }`. Outside a wrapped request it only runs `work`. |
 | `timedD1(binding, name?)` | Wrap a D1 binding so each query counts toward `upstream.d1` (or `name`). |
@@ -109,7 +110,7 @@ Both tables are defined once in [`src/log-tables.ts`](src/log-tables.ts). The st
 | `service`, `environment`, `level`, `path` | string | same name |
 | `status` | int32 | `status` |
 | `mcp_tool`, `mcp_outcome` | string | `mcp.tool`, `mcp.outcome` |
-| `auth_outcome` | string | `authentication.outcome` |
+| `auth_outcome` | string | `authentication.outcome`: the MCP gateway's sign-in, and Payload's and EmDash's admin and gateway sign-ins |
 | `raw` | string | the line |
 
 Every other wide event field, such as `durationMs`, `requestId`, `mcp.connector` or `authentication.actor`, is read from `raw` at query time with Basin SQL's `json_get_*` functions, so a new evlog field needs no new table. Make a field a typed column, in a `_v2` table, only when queries filter on it often enough that its scan cost matters.

@@ -754,6 +754,9 @@ importers:
 
   packages/logging:
     dependencies:
+      '@patronage/access':
+        specifier: workspace:*
+        version: link:../access
       evlog:
         specifier: 2.39.0
         version: 2.39.0(ai@7.0.157(zod@4.6.7))(express@5.3.0(supports-color@10.2.2))(h3@1.15.11)(hono@4.13.23)(next@16.4.6(@babel/core@8.0.10)(@opentelemetry/api@1.10.0)(@types/node@24.19.4)(babel-plugin-macros@3.1.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.77.4))(ofetch@1.5.1)(react@19.3.1)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.77.4)(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1))
@@ -764,6 +767,9 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 24.19.4
+      jose:
+        specifier: 6.2.19
+        version: 6.2.19
       tsdown:
         specifier: 0.23.7
         version: 0.23.7(tsx@4.23.15)(typescript@7.0.2)

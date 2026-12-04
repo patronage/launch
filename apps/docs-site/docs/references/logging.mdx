@@ -34,7 +34,7 @@ Column names are the contract readers depend on. A stream's schema can't change 
 | `status` | int32 | `status` |
 | `path` | string | `path` (without the query string) |
 | `mcp_tool`, `mcp_outcome` | string | `mcp.tool`, `mcp.outcome` |
-| `auth_outcome` | string | `authentication.outcome` |
+| `auth_outcome` | string | `authentication.outcome`: whether the MCP gateway, or a CMS's admin, let the person in |
 | `raw` | string | the whole wide event line |
 
 `wordpress_events_v1` has one row per WordPress action or host log line:
@@ -73,6 +73,8 @@ A field read from `raw` scans the whole line for each row in range, so filter on
 ## Workers: one wide event per request
 
 Each Worker that serves a site, the vinext apps and EmDash, wraps its entry with `withRequestLog` from `@patronage/launch-logging`. Every request then prints one JSON line with the service, method, path (without the query string), status, duration, ray ID, colo, country and ASN. Build assets are skipped. Errors and slow requests are always kept, even when you sample the healthy traffic.
+
+Payload and EmDash also record who signed in: `authentication.outcome` (`allowed` or `denied`), an opaque `actor` and `method` (`access` for the admin, `gateway` for a call the MCP gateway forwarded). The actor is the same id the gateway records for that person, so one editor can be followed across the admin and MCP calls. No email is recorded.
 
 Three fields help with performance:
 

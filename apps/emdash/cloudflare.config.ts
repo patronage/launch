@@ -16,6 +16,9 @@ const env = {
   ACCESS_GATEWAY_AUD: bindings.text(process.env.ACCESS_GATEWAY_AUD ?? ""),
   ACCESS_GATEWAY_PROOF_SECRET:
     Boolean(process.env.ACCESS_GATEWAY_AUD) && bindings.secret(),
+  // Read at runtime by the request log, to verify who signed in (worker.ts).
+  // The admin sign-in itself takes it at build time (astro.config.mjs).
+  ACCESS_TEAM_DOMAIN: bindings.text(process.env.ACCESS_TEAM_DOMAIN ?? ""),
   ASSETS: bindings.assets(),
   // Content, users and settings. Created on first deploy.
   DB: bindings.d1(),

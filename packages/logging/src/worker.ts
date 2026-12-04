@@ -3,6 +3,7 @@ import { initWorkersLogger, withEvlog } from "evlog/workers";
 import type { WorkerExecutionContext } from "evlog/workers";
 import { z } from "zod";
 
+import type { RequestIdentify } from "./identity.ts";
 import { isProbeResponse } from "./probe.ts";
 import { requestStore } from "./request-store.ts";
 import type { RequestStore } from "./request-store.ts";
@@ -15,6 +16,8 @@ export { isProbePath, isProbeResponse, withProbeGuard } from "./probe.ts";
 export { timedD1, timeUpstream } from "./upstream.ts";
 
 export type { DataCacheCounts } from "./data-cache.ts";
+
+export type { RequestIdentify, RequestIdentity } from "./identity.ts";
 
 export type { ProbeGuardEntry, ProbeGuardOptions } from "./probe.ts";
 
@@ -45,9 +48,16 @@ export const DEFAULT_EXCLUDE = [
   "/robots.txt",
 ];
 
-export interface RequestLogOptions {
+export interface RequestLogOptions<TEnv = unknown> {
   /** The `service` field on every event, such as `web-wordpress`. */
   service: string;
+  /**
+   * Who signed in, recorded as `authentication` on the event: the sign-in
+   * result and an opaque id, never an email. It runs beside the request, and
+   * a failure to tell leaves the field out. `accessIdentity` from
+   * `@patronage/launch-logging/access` reads Cloudflare Access sign-ins.
+   */
+  identify?: RequestIdentify<TEnv>;
   /** Defaults to `production`. */
   environment?: string;
   version?: string;
@@ -61,6 +71,15 @@ export interface RequestLogOptions {
   /** Route globs to skip entirely. Defaults to {@link DEFAULT_EXCLUDE}. */
   exclude?: string[];
 }
+
+/** Its result, or undefined when it fails: logging never fails a request. */
+const orNothing = async <T>(work: () => Promise<T>): Promise<T | undefined> => {
+  try {
+    return await work();
+  } catch {
+    return undefined;
+  }
+};
 
 /** The page cache result vinext reports: HIT, STALE or MISS. */
 const cacheResult = (response: Response): string | undefined =>
@@ -102,7 +121,7 @@ const clampRate = (rate: number | undefined): number => {
  */
 export const withRequestLog = <TEnv, TEntry extends FetchEntry<TEnv>>(
   entry: TEntry,
-  options: RequestLogOptions
+  options: RequestLogOptions<TEnv>
 ): TEntry & FetchEntry<TEnv> => {
   const rate = clampRate(options.sampleRate);
 
@@ -137,6 +156,14 @@ export const withRequestLog = <TEnv, TEntry extends FetchEntry<TEnv>>(
         upstream: new Map(),
       };
 
+      // Started now, read once the response is ready: it costs the request
+      // no time unless it outlasts it.
+      const { identify } = options;
+
+      const identified = identify
+        ? orNothing(() => identify(request, env))
+        : undefined;
+
       return requestStore.run(store, async () => {
         try {
           const response = await entry.fetch(request, env, ctx);
@@ -167,6 +194,12 @@ export const withRequestLog = <TEnv, TEntry extends FetchEntry<TEnv>>(
 
           if (store.dataCache) {
             log.set({ dataCache: store.dataCache });
+          }
+
+          const identity = await identified;
+
+          if (identity) {
+            log.set({ authentication: identity });
           }
 
           // Anything later, such as a background refresh, logs its own line.

@@ -36,7 +36,7 @@ Basin Pipelines takes Workers Trace Events Logpush as a source and runs SQL on e
 | `status` | int32 | wide event |
 | `path` | string | wide event (no query) |
 | `mcp_tool`, `mcp_outcome` | string | wide event `mcp.tool`, `mcp.outcome` |
-| `auth_outcome` | string | wide event `authentication.outcome` |
+| `auth_outcome` | string | wide event `authentication.outcome`, from the MCP gateway and from Payload's and EmDash's Access sign-ins |
 | `raw` | string | the wide event line, for every other field: `requestId`, `durationMs`, `cache`, `probe`, `colo`, `country`, `asn`, `mcp.connector`, `authentication.actor`, `write.*`, `approval.*`, `upstream.*` and anything evlog adds later |
 
 `wordpress_events_v1`, one row per action or log line:
