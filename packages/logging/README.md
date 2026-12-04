@@ -146,7 +146,7 @@ Cloudflare's docs left these open. The first live run, on Patronage's Demo accou
 - **Permission group names.** `Pipelines Send`, `Workers R2 SQL Read`, `Workers R2 Data Catalog Write`/`Read` and `Workers R2 Storage Bucket Item Write`/`Read` all exist under those names. The dashboard shows the catalog groups as Basin Catalog.
 - **Basin SQL endpoint.** The `logs` connector's endpoint answers the read token, and refuses it on another catalog's bucket on the same account.
 
-Still open until rows arrive: the shape of each `Logs` entry (the SQL assumes `{ Level, Message: [...], TimestampMs }` with the printed line as `Message[0]`, as the ADR 0016 spike saw in the files), and whether Logpush's gzipped batches reach the table.
+- **Rows.** With Logpush on for web-wordpress, 35 test requests became 35 rows, the first of them about two minutes after the request: Logpush's gzipped batches reach the table, and each `Logs` entry has the printed line as `Message[0]`. Fields left out of the typed columns read back from `raw` with `json_get_*`, and `approx_percentile_cont`, `approx_distinct`, `count(DISTINCT ...)` and `rank() OVER` ran. At 35 rows that says nothing about the memory limit at which Basin SQL refuses those up front.
 
 ## Not here
 
