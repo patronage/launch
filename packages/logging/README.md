@@ -123,7 +123,7 @@ Each token is created only when something that needs it is created, at most once
 | Variable | Can | Used by | Created when |
 | --- | --- | --- | --- |
 | `LOGS_PIPELINES_SEND_TOKEN` | send to any stream on the account | the worker Logpush job, WordPress | the worker job or the WordPress stream is created |
-| `LOGS_CATALOG_WRITE_TOKEN` | Data Catalog and object writes on the bucket | the sinks | a sink is created |
+| `LOGS_CATALOG_WRITE_TOKEN` | object writes on the bucket, and Data Catalog writes on the account (Pipelines refuses a sink token without them) | the sinks | a sink is created |
 | `LOGS_READ_TOKEN` | Data Catalog, object and Basin SQL reads on the bucket | the MCP gateway's `logs` connector, anything that queries | the catalog is first enabled, or with `--read-token` |
 | `LOGS_R2_ACCESS_KEY_ID`, `LOGS_R2_SECRET_ACCESS_KEY` | object writes on the bucket, as an S3 pair | the file jobs | a file job is created |
 
@@ -133,17 +133,20 @@ With `--wordpress` the script prints `PATRONAGE_LOGGING_ENDPOINT` (the WordPress
 
 The API token that runs the script needs Account Settings Read, Logs Write (account, and zone for `--zone`), Workers R2 Storage Write, Workers R2 Data Catalog Write, Pipelines Write, and Account API Tokens Write unless every token above is passed in.
 
-### What Cloudflare's docs leave open
+### Checked on a live account
 
-The script follows Cloudflare's developer docs (linked from the [docs-site page](../../apps/docs-site/docs/references/logging.mdx)). These points are not settled by them and need checking on the first live run:
+Cloudflare's docs left these open. The first live run, on Patronage's Demo account on 4 December 2026, settled most of them:
 
-- **Catalog API path.** The script enables the catalog with `POST /r2-catalog/{bucket}/enable` and reads it with `GET /r2-catalog/{bucket}`. The API reference marks these deprecated in favour of `/basin-catalog/{bucket}/enable` but documents only the old paths in full.
-- **Sink type.** The sinks API accepts `r2_data_catalog` and `basin_catalog`. The script uses `r2_data_catalog`; the docs do not say which a new sink should use, or whether the sink creates the namespace when it is missing.
-- **Logpush to a stream.** Cloudflare documents Pipelines as a dashboard-only Logpush destination and documents HTTP destinations separately; neither page shows an HTTP job pointed at a stream's ingest URL. ADR 0028's live check created one. The script sends the trace fields as one JSON array per batch (`batch_prefix` `[`, `record_delimiter` `,`, `batch_suffix` `]`), the body a stream's HTTP ingest documents. Whether the stream accepts Logpush's gzipped body has not been tried.
-- **`Logs` entries.** The `workers_trace_events` field list does not describe a `Logs` entry. The SQL assumes `{ Level, Message: [...], TimestampMs }` with the printed line as `Message[0]`, as the ADR 0016 spike saw in the files.
-- **SQL.** `unnest` may appear only in the select list, once per select, so the SQL unnests in a `WITH` step. `CAST(... AS INT)`, `NULLIF`, and `json_contains` with a nested path are DataFusion behaviour that the Basin Pipelines SQL reference does not list. Cloudflare's SQL check at pipeline creation is the first real test.
-- **Permission group names.** The token helpers look groups up by name: `Workers R2 Data Catalog Write`/`Read` and `Workers R2 Storage Bucket Item Write`/`Read` are in the R2 token docs; the send group matches `/pipelines.*send/i` because the docs call it "Basin Pipelines Send" in prose but list no such group; the Basin SQL read group matches `(Workers )?(R2|Basin) SQL Read`, which no page names. The R2 docs list the catalog groups as account-level, while their own example scopes them to a bucket, as the script does. If a group is missing, the script names the pattern and skips that step; create the token by hand and pass it in.
-- **Basin SQL endpoint.** The docs show only `wrangler basin sql query`. The query endpoint the `logs` connector calls is not documented on the pages read.
+- **Catalog API path.** `POST /r2-catalog/{bucket}/enable` and `GET /r2-catalog/{bucket}` work, though the API reference marks them deprecated in favour of `/basin-catalog/`.
+- **Sink type.** `r2_data_catalog` is accepted. The docs now prefer `basin_catalog` for new sinks and keep the old value valid. A sink creates its namespace when it is missing.
+- **Sink token.** Pipelines refuses a sink whose token has catalog write on the bucket only (error 1012), although Cloudflare lets you create one. `createCatalogWriteToken` grants catalog writes on the account and object writes on the bucket.
+- **New tokens.** A token minted a second before is refused for up to about a minute, by both the sink check and the Logpush destination check. The script retries those two refusals, for up to a minute, before it gives up.
+- **Logpush to a stream.** An HTTP job pointed at a stream's ingest URL, with the send token as `header_Authorization`, passes Logpush's destination check. Whether the stream accepts Logpush's gzipped batches shows only once rows arrive.
+- **SQL.** The worker pipeline's SQL passes Cloudflare's check, including `unnest` in a `WITH` step, `CAST(... AS INT)`, `NULLIF` and nested `json_contains`. The same `json_get_str` call in a column and in the `WHERE` filter is refused ("duplicate unqualified field name `__common_expr_N`"), so the filter uses `json_contains`.
+- **Permission group names.** `Pipelines Send`, `Workers R2 SQL Read`, `Workers R2 Data Catalog Write`/`Read` and `Workers R2 Storage Bucket Item Write`/`Read` all exist under those names. The dashboard shows the catalog groups as Basin Catalog.
+- **Basin SQL endpoint.** The `logs` connector's endpoint answers the read token, and refuses it on another catalog's bucket on the same account.
+
+Still open until rows arrive: the shape of each `Logs` entry (the SQL assumes `{ Level, Message: [...], TimestampMs }` with the printed line as `Message[0]`, as the ADR 0016 spike saw in the files), and whether Logpush's gzipped batches reach the table.
 
 ## Not here
 

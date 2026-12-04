@@ -231,8 +231,11 @@ export const workerEventsSql = (stream: string, sink: string): string => {
     "SELECT",
     indent(select, 2),
     "FROM lines",
-    "WHERE json_get_str(line, 'timestamp') <> ''",
-    "  AND json_get_str(line, 'method') <> ''",
+    // json_contains, not json_get_str: the same json_get_str call in a column
+    // and the filter makes Cloudflare's optimizer reject the pipeline with
+    // "duplicate unqualified field name __common_expr_N" (Demo, 4 Dec 2026).
+    "WHERE json_contains(line, 'timestamp')",
+    "  AND json_contains(line, 'method')",
   ].join("\n");
 };
 

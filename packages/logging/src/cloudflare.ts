@@ -8,6 +8,7 @@
  * none of it.
  */
 import { createHash } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import { z } from "zod";
 
@@ -49,6 +50,8 @@ export interface ApiClientOptions {
   dryRun?: boolean;
   fetch?: typeof fetch;
   log?: (line: string) => void;
+  /** Wait between retries; tests pass one that doesn't. */
+  wait?: (ms: number) => Promise<void>;
 }
 
 export type Method = "DELETE" | "GET" | "PATCH" | "POST" | "PUT";
@@ -82,6 +85,7 @@ export interface ApiClient {
   accountId: string;
   dryRun: boolean;
   log: (line: string) => void;
+  wait: (ms: number) => Promise<void>;
   /** `path` is relative to `/accounts/{id}` unless it starts with `/zones/`. */
   request: <T>(
     method: Method,
@@ -130,6 +134,7 @@ export const apiClient = (options: ApiClientOptions): ApiClient => {
     accountId: options.accountId,
     dryRun,
     log,
+    wait: options.wait ?? sleep,
     request: async (method, path, schema, body) => {
       const fullPath = path.startsWith("/zones/") ? path : accountPath + path;
 
@@ -249,29 +254,42 @@ const findPermissionGroup = async (
 export const bucketResource = (accountId: string, bucket: string): string =>
   `com.cloudflare.edge.r2.bucket.${accountId}_default_${bucket}`;
 
-/** Create an account-owned token with these permission groups on one resource. */
+/** The token resource for the whole account. */
+const accountResource = (accountId: string): string =>
+  `com.cloudflare.api.account.${accountId}`;
+
+/** Permission groups, by name pattern, granted on one resource. */
+interface Grant {
+  patterns: readonly RegExp[];
+  resource: string;
+}
+
+/** Create an account-owned token with one policy per grant. */
 const createToken = async (
   client: ApiClient,
   name: string,
-  patterns: readonly RegExp[],
-  resource: string
+  grants: readonly Grant[]
 ) => {
-  const ids: string[] = [];
+  const policies = [];
 
-  for (const pattern of patterns) {
-    // oxlint-disable-next-line no-await-in-loop -- a handful of reads of the same list; order keeps errors readable.
-    ids.push(await findPermissionGroup(client, pattern));
+  for (const grant of grants) {
+    const ids: string[] = [];
+
+    for (const pattern of grant.patterns) {
+      // oxlint-disable-next-line no-await-in-loop -- a handful of reads of the same list; order keeps errors readable.
+      ids.push(await findPermissionGroup(client, pattern));
+    }
+
+    policies.push({
+      effect: "allow",
+      permission_groups: ids.map((id) => ({ id })),
+      resources: { [grant.resource]: "*" },
+    });
   }
 
   return client.request("POST", "/tokens", createdTokenSchema, {
     name,
-    policies: [
-      {
-        effect: "allow",
-        permission_groups: ids.map((id) => ({ id })),
-        resources: { [resource]: "*" },
-      },
-    ],
+    policies,
   });
 };
 
@@ -286,12 +304,12 @@ export const createBucketWriteCredentials = async (
   name: string,
   bucket: string
 ): Promise<S3Credentials> => {
-  const token = await createToken(
-    client,
-    name,
-    [/^Workers R2 Storage Bucket Item Write$/u],
-    bucketResource(client.accountId, bucket)
-  );
+  const token = await createToken(client, name, [
+    {
+      patterns: [/^Workers R2 Storage Bucket Item Write$/u],
+      resource: bucketResource(client.accountId, bucket),
+    },
+  ]);
 
   return {
     accessKeyId: token.id,
@@ -309,34 +327,37 @@ export const createPipelinesSendToken = async (
   client: ApiClient,
   name: string
 ): Promise<string> => {
-  const token = await createToken(
-    client,
-    name,
-    [/pipelines.*send/iu],
-    `com.cloudflare.api.account.${client.accountId}`
-  );
+  const token = await createToken(client, name, [
+    {
+      patterns: [/pipelines.*send/iu],
+      resource: accountResource(client.accountId),
+    },
+  ]);
 
   return token.value;
 };
 
 /**
- * Create a token the Iceberg sinks write with: catalog writes and object
- * writes, on the catalog's bucket only.
+ * Create a token the Iceberg sinks write with: object writes on the catalog's
+ * bucket only, and catalog writes on the account. Cloudflare accepts a
+ * catalog write grant scoped to one bucket, but Pipelines then refuses the
+ * token for a sink (error 1012, checked on Demo on 4 December 2026).
  */
 export const createCatalogWriteToken = async (
   client: ApiClient,
   name: string,
   bucket: string
 ): Promise<string> => {
-  const token = await createToken(
-    client,
-    name,
-    [
-      /^Workers R2 Data Catalog Write$/u,
-      /^Workers R2 Storage Bucket Item Write$/u,
-    ],
-    bucketResource(client.accountId, bucket)
-  );
+  const token = await createToken(client, name, [
+    {
+      patterns: [/^Workers R2 Data Catalog Write$/u],
+      resource: accountResource(client.accountId),
+    },
+    {
+      patterns: [/^Workers R2 Storage Bucket Item Write$/u],
+      resource: bucketResource(client.accountId, bucket),
+    },
+  ]);
 
   return token.value;
 };
@@ -350,16 +371,16 @@ export const createCatalogReadToken = async (
   name: string,
   bucket: string
 ): Promise<string> => {
-  const token = await createToken(
-    client,
-    name,
-    [
-      /^Workers R2 Data Catalog Read$/u,
-      /^Workers R2 Storage Bucket Item Read$/u,
-      /^(?:Workers )?(?:R2|Basin) SQL Read$/u,
-    ],
-    bucketResource(client.accountId, bucket)
-  );
+  const token = await createToken(client, name, [
+    {
+      patterns: [
+        /^Workers R2 Data Catalog Read$/u,
+        /^Workers R2 Storage Bucket Item Read$/u,
+        /^(?:Workers )?(?:R2|Basin) SQL Read$/u,
+      ],
+      resource: bucketResource(client.accountId, bucket),
+    },
+  ]);
 
   return token.value;
 };
@@ -553,10 +574,60 @@ export const ensureLogpushJob = async (
     body.filter = spec.filter;
   }
 
-  await client.request("POST", `${base}/logpush/jobs`, z.unknown(), body);
+  await whileTokenSpreads(client, () =>
+    client.request("POST", `${base}/logpush/jobs`, z.unknown(), body)
+  );
   client.log(`Created Logpush job ${spec.name} (${spec.dataset})`);
 
   return "created";
+};
+
+/**
+ * Waits between tries of a write that hands Cloudflare a token minted moments
+ * before. A new token is refused for up to about a minute while it spreads:
+ * on Demo (4 December 2026) a sink and a Logpush job each failed on the first
+ * try with a token minted a second earlier, and succeeded a minute later.
+ */
+const TOKEN_SPREAD_DELAYS_MS = [5000, 10_000, 15_000, 30_000];
+
+/**
+ * Whether Cloudflare refused a write because of the token it carries. Only
+ * the two refusals seen on Demo count, so a plan refusal or a bad request
+ * still fails at once.
+ */
+const refusedForToken = (error: CloudflareApiError): boolean =>
+  // Pipelines: the sink's catalog token was refused.
+  error.codes.includes(1012) ||
+  // Logpush: its check of the destination got a 401 or 403 back.
+  (error.codes.includes(1002) && /status:\s*40[13]/u.test(error.message));
+
+/** Run a write, and retry it while a token it carries may still be spreading. */
+const whileTokenSpreads = async <T>(
+  client: ApiClient,
+  write: () => Promise<T>
+): Promise<T> => {
+  for (const delay of TOKEN_SPREAD_DELAYS_MS) {
+    try {
+      // oxlint-disable-next-line no-await-in-loop -- each try waits for the last.
+      return await write();
+    } catch (error) {
+      if (
+        client.dryRun ||
+        !(error instanceof CloudflareApiError) ||
+        !refusedForToken(error)
+      ) {
+        throw error;
+      }
+
+      client.log(
+        `Cloudflare refused the token; it may still be spreading. Trying again in ${delay / 1000}s.`
+      );
+      // oxlint-disable-next-line no-await-in-loop -- the wait is the point.
+      await client.wait(delay);
+    }
+  }
+
+  return write();
 };
 
 // Basin Pipelines
@@ -665,7 +736,7 @@ export const ensureLogTable = async (
   }
 
   if (!(await findByName(client, "sinks", names.sink))) {
-    await client.request("POST", "/pipelines/v1/sinks", z.unknown(), {
+    const body: RequestBody = {
       config: {
         account_id: client.accountId,
         bucket: spec.bucket,
@@ -678,7 +749,11 @@ export const ensureLogTable = async (
       name: names.sink,
       schema: schemaBody(schemaOf(spec.table.columns)),
       type: "r2_data_catalog",
-    });
+    };
+
+    await whileTokenSpreads(client, () =>
+      client.request("POST", "/pipelines/v1/sinks", z.unknown(), body)
+    );
     created.push("sink");
     client.log(`Created Basin sink ${names.sink}`);
   }

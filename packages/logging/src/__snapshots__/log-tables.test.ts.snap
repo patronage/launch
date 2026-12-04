@@ -32,6 +32,6 @@ SELECT
   NULLIF(json_get_str(line, 'authentication', 'outcome'), '') AS auth_outcome,
   line AS raw
 FROM lines
-WHERE json_get_str(line, 'timestamp') <> ''
-  AND json_get_str(line, 'method') <> ''"
+WHERE json_contains(line, 'timestamp')
+  AND json_contains(line, 'method')"
 `;

@@ -32,6 +32,8 @@ interface Write {
 interface FakeOptions {
   /** Logpush datasets the account's plan refuses. */
   refuse?: string[];
+  /** Refuse these sinks, as Pipelines does for a token it won't accept. */
+  failSink?: (name: string) => boolean;
 }
 
 const API_PREFIX = "/client/v4";
@@ -47,7 +49,8 @@ const isBasinKind = (kind: string | undefined): kind is BasinKind =>
   kind === "pipelines" || kind === "sinks" || kind === "streams";
 
 /** A stateful fake of the R2, token, Logpush and Pipelines endpoints. */
-const fakeCloudflare = ({ refuse = [] }: FakeOptions = {}) => {
+const fakeCloudflare = (options: FakeOptions = {}) => {
+  const { refuse = [] } = options;
   const buckets = new Set<string>();
   const catalogs = new Set<string>();
   const jobs = new Map<string, Job[]>();
@@ -163,6 +166,11 @@ const fakeCloudflare = ({ refuse = [] }: FakeOptions = {}) => {
 
     if (method === "GET") {
       return ok(items);
+    }
+
+    if (kind === "sinks" && options.failSink?.(body.name ?? "")) {
+      // Not a refusal the script retries while a new token spreads.
+      return fail(400, 1004, "sink refused");
     }
 
     const item: Named = {
@@ -422,6 +430,28 @@ describe("provision-logging script", () => {
       "LOGS_READ_TOKEN=<the LOGS_READ_TOKEN you passed>"
     );
     expect(output).not.toContain("supplied-");
+  });
+
+  it("mints the WordPress send token on the run that finishes the table, after one that only made its stream", async () => {
+    // The worker table never finishes, so its Logpush job can't mint the
+    // token: only the WordPress table's run can.
+    let wordpressSinkFails = true;
+
+    const api = fakeCloudflare({
+      failSink: (name) => name.includes("worker") || wordpressSinkFails,
+    });
+
+    const args = ["--name", "demo", "--no-account-logs", "--wordpress"];
+
+    await runScript(args);
+    expect(api.names("streams")).toContain("demo_wordpress_events_v1_stream");
+    expect(api.names("sinks")).toStrictEqual([]);
+
+    wordpressSinkFails = false;
+    const { output } = await runScript(args);
+
+    expect(output).toMatch(/PATRONAGE_LOGGING_TOKEN=value-token-\d+/u);
+    expect(output).not.toContain("PATRONAGE_LOGGING_TOKEN=<");
   });
 
   it("keeps only the named Workers and skips account-wide logs on a shared account", async () => {

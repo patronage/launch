@@ -108,7 +108,7 @@ describe(workerEventsSql, () => {
 
   it("keeps only lines that parse as a wide event", () => {
     expect(sql).toMatch(
-      /WHERE json_get_str\(line, 'timestamp'\) <> ''\n {2}AND json_get_str\(line, 'method'\) <> ''$/u
+      /WHERE json_contains\(line, 'timestamp'\)\n {2}AND json_contains\(line, 'method'\)$/u
     );
   });
 

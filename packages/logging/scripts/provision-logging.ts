@@ -31,7 +31,8 @@
 // most once a run, and printed once, because its value is never shown again.
 // Pass a stored one back to reuse it:
 //   LOGS_PIPELINES_SEND_TOKEN   send-only, for Logpush and WordPress
-//   LOGS_CATALOG_WRITE_TOKEN    catalog and object writes on the bucket, for the sinks
+//   LOGS_CATALOG_WRITE_TOKEN    object writes on the bucket and catalog writes on
+//                               the account, for the sinks
 //   LOGS_READ_TOKEN             catalog, object and Basin SQL reads on the bucket
 //   LOGS_R2_ACCESS_KEY_ID, LOGS_R2_SECRET_ACCESS_KEY
 //                               object writes on the bucket, for the file jobs
@@ -319,12 +320,11 @@ if (values.wordpress) {
   );
 
   if (wordpressTable) {
-    // WordPress needs the send token. Mint one if this run created the
-    // stream and none was passed; otherwise point at the stored one.
-    if (
-      sendToken.supplied === undefined &&
-      wordpressTable.created.includes("stream")
-    ) {
+    // WordPress needs the send token. Mint one if this run created any part
+    // of the table and none was passed; otherwise point at the stored one. A
+    // run that created the stream and then failed further on has minted
+    // nothing yet, so the run that finishes the table mints it.
+    if (sendToken.supplied === undefined && wordpressTable.created.length > 0) {
       await attempt("Send token for WordPress", async () => {
         await sendToken.ensure();
 

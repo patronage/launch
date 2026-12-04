@@ -25,7 +25,9 @@ interface Call {
   body?: unknown;
 }
 
-type Route = (call: Call) => { status?: number; result?: unknown } | undefined;
+type Route = (
+  call: Call
+) => { status?: number; code?: number; result?: unknown } | undefined;
 
 const fakeApi = (route: Route) => {
   const calls: Call[] = [];
@@ -51,7 +53,7 @@ const fakeApi = (route: Route) => {
         status < 400
           ? { errors: [], result: answer.result, success: true }
           : {
-              errors: [{ code: 10_006, message: "not found" }],
+              errors: [{ code: answer.code ?? 10_006, message: "refused" }],
               success: false,
             },
         { status }
@@ -66,6 +68,7 @@ const fakeApi = (route: Route) => {
       apiToken: "token",
       fetch: fetchImpl,
       log: () => {},
+      wait: () => Promise.resolve(),
     }),
   };
 };
@@ -317,7 +320,7 @@ describe("catalog tokens", () => {
         : { result: { id: "t1", value: "secret" } }
     );
 
-  it("scopes the catalog write token to the bucket", async () => {
+  it("scopes the catalog write token's object writes to the bucket, and its catalog writes to the account", async () => {
     const { calls, client } = tokenApi();
 
     await expect(
@@ -328,7 +331,12 @@ describe("catalog tokens", () => {
       policies: [
         {
           effect: "allow",
-          permission_groups: [{ id: "pg-cat-w" }, { id: "pg-obj-w" }],
+          permission_groups: [{ id: "pg-cat-w" }],
+          resources: { "com.cloudflare.api.account.acct": "*" },
+        },
+        {
+          effect: "allow",
+          permission_groups: [{ id: "pg-obj-w" }],
           resources: {
             "com.cloudflare.edge.r2.bucket.acct_default_demo-logs": "*",
           },
@@ -369,10 +377,17 @@ describe(namespaceFor, () => {
   });
 });
 
-const tableApi = () =>
+/** Answers like Cloudflare, with `sink` deciding each sink POST's answer. */
+const tableApi = (
+  sink: () => { status?: number; code?: number } = () => ({})
+) =>
   fakeApi((call) => {
     if (call.method === "GET") {
       return { result: [] };
+    }
+
+    if (call.path.endsWith("/sinks")) {
+      return { result: {}, ...sink() };
     }
 
     if (call.path.includes("/streams")) {
@@ -443,6 +458,47 @@ describe(ensureLogTable, () => {
       name: "demo_worker_events_v1_pipeline",
       sql: expect.stringContaining("INSERT INTO demo_worker_events_v1_sink"),
     });
+  });
+
+  it("retries a sink Cloudflare refuses while its new token spreads", async () => {
+    const answers = [{ code: 1012, status: 400 }, {}];
+    const { calls, client } = tableApi(() => answers.shift() ?? {});
+
+    const result = await ensureLogTable(
+      client,
+      workerEventsSpec({
+        bucket: "demo-logs",
+        catalogToken: () => Promise.resolve("catalog-token"),
+        namespace: "demo",
+      })
+    );
+
+    expect(result?.created).toStrictEqual(["stream", "sink", "pipeline"]);
+    expect(
+      calls.filter(
+        (call) => call.method === "POST" && call.path.endsWith("/sinks")
+      )
+    ).toHaveLength(2);
+  });
+
+  it("doesn't retry a sink refused for another reason", async () => {
+    const { calls, client } = tableApi(() => ({ code: 1004, status: 400 }));
+
+    await expect(
+      ensureLogTable(
+        client,
+        workerEventsSpec({
+          bucket: "demo-logs",
+          catalogToken: () => Promise.resolve("catalog-token"),
+          namespace: "demo",
+        })
+      )
+    ).rejects.toThrow(/sinks failed: 1004/u);
+    expect(
+      calls.filter(
+        (call) => call.method === "POST" && call.path.endsWith("/sinks")
+      )
+    ).toHaveLength(1);
   });
 
   it("gives the WordPress stream the table's own schema", async () => {
