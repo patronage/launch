@@ -1,8 +1,9 @@
 /**
  * The Log catalog's tables (ADR 0028), defined once. The stream and sink
  * schemas and the pipeline SQL are all built from these definitions, so the
- * column names here are the contract readers depend on: a change to a
- * column is a new `_v2` table, never an edit to a `_v1` one.
+ * column names here are the contract readers depend on: changing or adding a
+ * typed column is a new `_v2` table, never an edit to a `_v1` one. A field
+ * read from `raw` at query time needs neither.
  */
 
 /** A Basin Pipelines field type, as the streams and sinks API spells it. */
@@ -46,7 +47,13 @@ const event = (
   path: readonly string[] = [name]
 ): WorkerColumn => ({ from: { event: path }, name, type });
 
-/** One row per Worker wide event. */
+/**
+ * One row per Worker wide event. Only the fields most queries filter or group
+ * on are typed. Every other wide event field is read from `raw` at query
+ * time, with Basin SQL's `json_get_*` functions, so a new evlog field needs
+ * no new table. The trace event's own fields are typed too, since `raw` does
+ * not carry them.
+ */
 export const WORKER_EVENTS: LogTable<WorkerColumn> = {
   columns: [
     { ...event("ts", "timestamp", ["timestamp"]), required: true },
@@ -59,29 +66,12 @@ export const WORKER_EVENTS: LogTable<WorkerColumn> = {
     { from: { trace: "Outcome" }, name: "outcome", type: "string" },
     event("service", "string"),
     event("environment", "string"),
-    event("version", "string"),
     event("level", "string"),
-    event("request_id", "string", ["requestId"]),
-    event("method", "string"),
-    event("path", "string"),
     event("status", "int32"),
-    // evlog prints `duration` as text ("12ms") and `durationMs` as a number.
-    event("duration_ms", "int64", ["durationMs"]),
-    event("cache", "string"),
-    event("probe", "bool"),
-    event("colo", "string"),
-    event("country", "string"),
-    event("asn", "int64"),
-    event("mcp_method", "string", ["mcp", "method"]),
+    event("path", "string"),
     event("mcp_tool", "string", ["mcp", "tool"]),
     event("mcp_outcome", "string", ["mcp", "outcome"]),
-    event("mcp_connector", "string", ["mcp", "connector"]),
     event("auth_outcome", "string", ["authentication", "outcome"]),
-    event("actor", "string", ["authentication", "actor"]),
-    event("write_action", "string", ["write", "action"]),
-    event("write_target", "string", ["write", "target"]),
-    event("write_outcome", "string", ["write", "outcome"]),
-    event("approval_outcome", "string", ["approval", "outcome"]),
     { from: { raw: true }, name: "raw", required: true, type: "string" },
   ],
   name: "worker_events_v1",
@@ -194,7 +184,8 @@ const traceExpression = (source: TraceSource): string =>
  * are unnested one console call per row; the first argument of each call is
  * the printed line, and a line is kept only when it parses as a wide event
  * (it has a `timestamp` and a `method`, which evlog's standalone warning and
- * error lines lack). Fields then map to columns, and `raw` keeps the line.
+ * error lines lack). The typed fields then map to columns, and `raw` keeps
+ * the whole line for everything else.
  */
 export const workerEventsSql = (stream: string, sink: string): string => {
   const traceColumns = WORKER_EVENTS.columns.flatMap((column) =>

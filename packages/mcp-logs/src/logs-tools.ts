@@ -29,7 +29,9 @@ export const LOGS_CONNECTOR_INSTRUCTIONS = [
   "logs.query({ sql }) runs one SELECT, SHOW or DESCRIBE statement and returns { columns, rows, rowCount, truncated, bytesScanned?, filesScanned? }; it throws on a refused query.",
   `Tables are named namespace.table; describe_site names the namespace and the tables (${LOG_TABLES.join(", ")}).`,
   `A query without LIMIT returns at most ${DEFAULT_LIMIT} rows and LIMIT may not exceed ${MAX_ROWS}; use COUNT(*) and GROUP BY rather than reading rows to count them.`,
-  "Filter on ts to bound the scan. One query reads one table: Basin SQL does not join catalogs, and has no JSON functions over raw.",
+  "Filter on ts to bound the scan. One query reads one catalog: Basin SQL does not join catalogs.",
+  "worker_events_v1 types only common fields (ts, script, service, environment, level, status, path, mcp_tool, mcp_outcome, auth_outcome); read any other wide event field from raw, as in json_get_str(raw, 'mcp', 'connector') or json_get_int(raw, 'durationMs').",
+  "Basin SQL may refuse a percentile, a DISTINCT aggregate or a window function up front when it would use too much memory; narrow the ts range and retry.",
   DATA_WARNING,
 ].join(" ");
 

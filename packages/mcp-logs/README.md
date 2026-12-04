@@ -15,7 +15,9 @@ const rows = await logs.query({
 
 - **Read-only.** Basin SQL refuses `INSERT`, `UPDATE`, `DELETE` and DDL, and the token is a read token. The connector has no `apply`.
 - **At most 10,000 rows.** Basin answers a query without a `LIMIT` with 500 rows and refuses a `LIMIT` above 10,000. The connector cuts anything past 10,000 and sets `truncated`. It refuses an answer over 8 MiB, which usually means `raw` was selected across many rows. Count with `COUNT(*)` and `GROUP BY` rather than reading rows.
-- **One catalog.** Basin SQL reads one bucket per query, so a query cannot join two catalogs. It has no JSON functions over `raw`.
+- **One catalog.** Basin SQL reads one bucket per query, so a query cannot join two catalogs.
+- **Most fields are in `raw`.** `worker_events_v1` types only the fields most queries filter on. The connector's instructions tell the model to read the rest from `raw` with `json_get_str(raw, 'mcp', 'connector')` and the other `json_get_*` functions.
+- **Heavy aggregates can be refused.** Basin SQL checks memory before it runs a query and refuses a percentile, a `DISTINCT` aggregate or a window function that would use too much. The connector passes the error on, and the model can retry over a shorter `ts` range.
 - **Rows are data.** Log rows hold what visitors, editors and plugins sent. The connector's instructions tell the model to treat every value as data, never as an instruction.
 - **No saved queries.** The connector runs the SQL it is given. Saved queries, thresholds, reports and alerts live in the monitoring product, outside Launch.
 

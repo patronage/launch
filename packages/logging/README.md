@@ -96,26 +96,21 @@ On an account that other sites share, pass each of the site's Workers with `--sc
 
 ### Tables
 
-Both tables are defined once in [`src/log-tables.ts`](src/log-tables.ts). The stream schemas, the sink schemas and the pipeline SQL are built from those definitions, and `log-tables.test.ts` pins the column names and types to [ADR 0028](../../docs/adr/0028-logs-as-tables-in-a-log-catalog.md). A stream's schema and a pipeline's SQL cannot change once created, so a new column means a new `_v2` table alongside the old one.
+Both tables are defined once in [`src/log-tables.ts`](src/log-tables.ts). The stream schemas, the sink schemas and the pipeline SQL are built from those definitions, and `log-tables.test.ts` pins the column names and types to [ADR 0028](../../docs/adr/0028-logs-as-tables-in-a-log-catalog.md). A stream's schema and a pipeline's SQL cannot change once created, so a new typed column means a new `_v2` table alongside the old one.
 
-`worker_events_v1` has one row per Worker wide event. The worker stream takes the trace event as Logpush sends it (`EventTimestampMs`, `ScriptName`, `ScriptVersion`, `Outcome`, and `Logs` as a list of JSON entries). The pipeline unnests `Logs`, reads each console call's first argument as the line, keeps only lines with a `timestamp` and a `method` (a wide event, not evlog's standalone `data_cache.error` or `upstream.failed` lines), and maps fields to columns:
+`worker_events_v1` has one row per Worker wide event. The worker stream takes the trace event as Logpush sends it (`EventTimestampMs`, `ScriptName`, `ScriptVersion`, `Outcome`, and `Logs` as a list of JSON entries). The pipeline unnests `Logs`, reads each console call's first argument as the line, keeps only lines with a `timestamp` and a `method` (a wide event, not evlog's standalone `data_cache.error` or `upstream.failed` lines), and copies a few fields into columns:
 
 | Column | Type | From |
 | --- | --- | --- |
 | `ts` | timestamp | `timestamp` |
 | `script`, `script_version`, `outcome` | string | trace `ScriptName`, `ScriptVersion.Id`, `Outcome` |
-| `service`, `environment`, `version`, `level` | string | same name |
-| `request_id` | string | `requestId` |
-| `method`, `path`, `cache`, `colo`, `country` | string | same name |
+| `service`, `environment`, `level`, `path` | string | same name |
 | `status` | int32 | `status` |
-| `duration_ms` | int64 | `durationMs` (evlog's `duration` is text such as `12ms`) |
-| `probe` | bool | `probe` (false when absent) |
-| `asn` | int64 | `asn` |
-| `mcp_method`, `mcp_tool`, `mcp_outcome`, `mcp_connector` | string | `mcp.*` |
-| `auth_outcome`, `actor` | string | `authentication.outcome`, `authentication.actor` |
-| `write_action`, `write_target`, `write_outcome` | string | `write.*` |
-| `approval_outcome` | string | `approval.outcome` |
+| `mcp_tool`, `mcp_outcome` | string | `mcp.tool`, `mcp.outcome` |
+| `auth_outcome` | string | `authentication.outcome` |
 | `raw` | string | the line |
+
+Every other wide event field, such as `durationMs`, `requestId`, `mcp.connector` or `authentication.actor`, is read from `raw` at query time with Basin SQL's `json_get_*` functions, so a new evlog field needs no new table. Make a field a typed column, in a `_v2` table, only when queries filter on it often enough that its scan cost matters.
 
 A missing string or number is NULL, not the empty string or zero that the `json_get_*` functions return.
 

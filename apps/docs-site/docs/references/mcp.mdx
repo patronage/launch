@@ -199,7 +199,7 @@ Fields worth filtering on:
 
 - `service` is the Worker's name (`WORKER_NAME`), the same as Workers Logs' `$metadata.service`.
 - `environment` and `deployment.environment` come from `DEPLOYMENT_ENVIRONMENT`. `apps/mcp` sets it to `production` for a deploy, or `preview` for a build marked `CLOUDFLARE_PREVIEW_BUILD=true`, unless the build environment sets it. Put `DEPLOYMENT_ENVIRONMENT=development` in `.dev.vars` for `vite dev`.
-- `mcp.connector` names the connectors a call used, by sandbox name, sorted and comma-joined when there are several (`logs,wp`). It's absent on a call that reached none. It fills the Log catalog's `mcp_connector` column.
+- `mcp.connector` names the connectors a call used, by sandbox name, sorted and comma-joined when there are several (`logs,wp`). It's absent on a call that reached none. In the Log catalog, read it with `json_get_str(raw, 'mcp', 'connector')`.
 - `mcp.method` is the JSON-RPC method (`initialize`, `tools/list`, `resources/read`, `tools/call`), `mcp.methods` lists a batch, and `mcp.resource` is the resource a `resources/read` asked for.
 - `mcp.outcome` is `challenged` or `denied` when Access turned the request away, and `error` only for a signed-in call that failed. A path outside `/mcp` gets a 404 and no `mcp` fields at all.
 - `run.approval` records how a paused run was offered: `clientApps` (`advertised`, `unknown` or `absent`) and `card` (`armed`, `not_armed` or `not_offered`). Every paused result also names the approval link.

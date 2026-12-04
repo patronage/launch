@@ -15,40 +15,25 @@ const columns = (table: {
   Object.fromEntries(table.columns.map((column) => [column.name, column.type]));
 
 // The column tables in ADR 0028, which readers depend on. A change here is a
-// change to the contract: add a `_v2` table instead.
+// change to the contract: add a `_v2` table instead. A wide event field that
+// isn't typed here is read from `raw` at query time.
 describe("ADR 0028 columns", () => {
   it("worker_events_v1", () => {
     expect(WORKER_EVENTS.name).toBe("worker_events_v1");
     expect(columns(WORKER_EVENTS)).toStrictEqual({
-      actor: "string",
-      approval_outcome: "string",
-      asn: "int64",
       auth_outcome: "string",
-      cache: "string",
-      colo: "string",
-      country: "string",
-      duration_ms: "int64",
       environment: "string",
       level: "string",
-      mcp_connector: "string",
-      mcp_method: "string",
       mcp_outcome: "string",
       mcp_tool: "string",
-      method: "string",
       outcome: "string",
       path: "string",
-      probe: "bool",
       raw: "string",
-      request_id: "string",
       script: "string",
       script_version: "string",
       service: "string",
       status: "int32",
       ts: "timestamp",
-      version: "string",
-      write_action: "string",
-      write_outcome: "string",
-      write_target: "string",
     });
   });
 
@@ -146,19 +131,15 @@ describe(workerEventsSql, () => {
       "script_version",
       "json_get_str(\"ScriptVersion\", 'Id') AS script_version",
     ],
-    ["request_id", "NULLIF(json_get_str(line, 'requestId'), '') AS request_id"],
+    ["path", "NULLIF(json_get_str(line, 'path'), '') AS path"],
     [
       "status",
       "CASE WHEN json_contains(line, 'status') THEN CAST(json_get_int(line, 'status') AS INT) END AS status",
     ],
+    ["mcp_tool", "NULLIF(json_get_str(line, 'mcp', 'tool'), '') AS mcp_tool"],
     [
-      "duration_ms",
-      "CASE WHEN json_contains(line, 'durationMs') THEN json_get_int(line, 'durationMs') END AS duration_ms",
-    ],
-    ["probe", "json_get_bool(line, 'probe') AS probe"],
-    [
-      "actor",
-      "NULLIF(json_get_str(line, 'authentication', 'actor'), '') AS actor",
+      "auth_outcome",
+      "NULLIF(json_get_str(line, 'authentication', 'outcome'), '') AS auth_outcome",
     ],
     ["raw", "line AS raw"],
   ])(

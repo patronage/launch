@@ -3,7 +3,7 @@ title: Logging
 description: Wide events from each Worker and security events from WordPress, kept as tables in a Log catalog that Basin SQL can query, fed by Logpush and Basin Pipelines.
 ---
 
-Launch keeps a site's logs as tables in a Log catalog: one R2 bucket with R2 Data Catalog on, and one namespace. Workers' wide events reach their table through Logpush and a Basin Pipelines stream, and WordPress posts its events to a stream of its own. Each pipeline turns records into typed rows on the way in, so a reader can query the tables with Basin SQL instead of unpacking JSON. Logging is optional: with nothing configured, nothing is sent or stored, and nothing slows down.
+Launch keeps a site's logs as tables in a Log catalog: one R2 bucket with R2 Data Catalog on, and one namespace. Workers' wide events reach their table through Logpush and a Basin Pipelines stream, and WordPress posts its events to a stream of its own. Each pipeline turns records into rows on the way in, so a reader can query the tables with Basin SQL instead of unpacking files. Logging is optional: with nothing configured, nothing is sent or stored, and nothing slows down.
 
 Launch provides the plumbing: the event shapes, the Worker wrapper, the WordPress plugin, the tables and a provisioning script. Whatever reads the logs and decides what they mean, such as detection, alerting or dashboards, is out of scope.
 
@@ -22,28 +22,20 @@ Rows land a minute or more after the request. That suits hourly checks and weekl
 
 ## The tables
 
-Column names are the contract readers depend on. A stream's schema can't change once it exists, so a new column means a new `_v2` table next to the old one, and every row keeps the original event as a string in `raw`.
+Column names are the contract readers depend on. A stream's schema can't change once it exists, so a new typed column means a new `_v2` table next to the old one. Every row keeps the original event as a string in `raw`, and Basin SQL's `json_get_*` functions read any field from it, so a new wide event field needs no new table.
 
-`worker_events_v1` has one row per Worker wide event:
+`worker_events_v1` has one row per Worker wide event. Only the fields most queries filter or group on are columns; every other field stays in `raw` and is read at query time:
 
 | Column | Type | From the wide event |
 | --- | --- | --- |
 | `ts` | timestamp | `timestamp` |
 | `script`, `script_version`, `outcome` | string | the trace event's `ScriptName`, `ScriptVersion.Id` and `Outcome` |
-| `service`, `environment`, `version`, `level` | string | same name |
-| `request_id` | string | `requestId` |
-| `method`, `path` | string | same name (the path has no query string) |
+| `service`, `environment`, `level` | string | same name |
 | `status` | int32 | `status` |
-| `duration_ms` | int64 | `durationMs` |
-| `cache` | string | `cache` |
-| `probe` | boolean | `probe` |
-| `colo`, `country` | string | same name |
-| `asn` | int64 | `asn` |
-| `mcp_method`, `mcp_tool`, `mcp_outcome`, `mcp_connector` | string | `mcp.*` |
-| `auth_outcome`, `actor` | string | `authentication.*` (the actor is an opaque id) |
-| `write_action`, `write_target`, `write_outcome` | string | `write.*` |
-| `approval_outcome` | string | `approval.outcome` |
-| `raw` | string | the wide event line |
+| `path` | string | `path` (without the query string) |
+| `mcp_tool`, `mcp_outcome` | string | `mcp.tool`, `mcp.outcome` |
+| `auth_outcome` | string | `authentication.outcome` |
+| `raw` | string | the whole wide event line |
 
 `wordpress_events_v1` has one row per WordPress action or host log line:
 
@@ -64,16 +56,19 @@ Column names are the contract readers depend on. A stream's schema can't change 
 | `message`, `file` | string | `log.line` rows only |
 | `raw` | string | the action or line as sent |
 
-A query such as this one counts a day's slow pages by path:
+A query such as this one counts a day's slow pages by path, reading `durationMs` from `raw`:
 
 ```sql
 SELECT path, count(*) AS slow
 FROM demo.worker_events_v1
-WHERE ts >= '2026-12-01T00:00:00Z' AND duration_ms > 1000
+WHERE ts >= '2026-12-01T00:00:00Z'
+  AND json_get_int(raw, 'durationMs') > 1000
 GROUP BY path
 ORDER BY slow DESC
 LIMIT 20
 ```
+
+A field read from `raw` scans the whole line for each row in range, so filter on `ts` and the typed columns first. Basin SQL checks memory before it runs a query and can refuse a percentile, a `DISTINCT` aggregate or a window function over a wide range; a shorter `ts` range usually gets it through.
 
 ## Workers: one wide event per request
 
@@ -87,7 +82,7 @@ Three fields help with performance:
 
 The data cache fails quietly: vinext treats a KV read that fails as a miss and drops a write that fails, so the page still renders, just slower, and every later read goes back to WordPress. Each such failure also logs its own `data_cache.error` warning line with `cacheError: read` or `write` and the request's `requestId`. A stale read is served while vinext refreshes it in the background, after the request's event is out; if that refresh fails, it logs an `upstream.failed` error line with `afterResponse: true`, `upstream` and `requestId`, while the stale copy keeps serving until it expires. A rising miss rate with these lines points at the store or at WordPress, not at the page.
 
-That line goes wherever the Worker's console output goes. To keep it, build the Worker with `WORKER_LOGPUSH=true`, which turns on Logpush in its `cloudflare.config.ts`, and give the account a `workers_trace_events` job that posts to the worker stream. Each event arrives as a string inside the trace record's `Logs` array. The pipeline unnests `Logs`, keeps the lines that parse as a wide event, and maps their fields to columns.
+That line goes wherever the Worker's console output goes. To keep it, build the Worker with `WORKER_LOGPUSH=true`, which turns on Logpush in its `cloudflare.config.ts`, and give the account a `workers_trace_events` job that posts to the worker stream. Each event arrives as a string inside the trace record's `Logs` array. The pipeline unnests `Logs`, which Basin SQL can't do at query time, keeps the lines that parse as a wide event, and copies a few fields into columns.
 
 No binding, token or extra request is involved in the Worker, so the logging costs a Worker nothing at request time.
 

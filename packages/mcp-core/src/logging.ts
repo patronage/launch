@@ -148,7 +148,7 @@ export interface McpWideEvent {
     // The connector or connectors the call used, by sandbox global (`wp`,
     // `payload`, `emdash`, `logs`): sorted, de-duplicated and comma-joined
     // when there are several, as in `logs,wp`. Absent on a call that reached
-    // no connector. Fills `worker_events_v1.mcp_connector` (ADR 0028).
+    // no connector. Read from `worker_events_v1.raw` (ADR 0028).
     connector?: string;
     durationMs?: number;
     // The class name of a failure whose message the caller was not given. It
