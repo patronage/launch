@@ -47,6 +47,9 @@ export default defineConfig({
       : [],
     entrypoint: "./src/worker.ts",
     env: email ? { ...env, EMAIL: email } : env,
+    // WORKER_LOGPUSH=true sends this Worker's logs, evlog wide events
+    // included, to the account's workers_trace_events Logpush job.
+    logpush: process.env.WORKER_LOGPUSH === "true",
     name: process.env.WORKER_NAME ?? "launch-emdash",
     observability: {
       enabled: true,

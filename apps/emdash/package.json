@@ -23,6 +23,7 @@
     "@launch/content-model": "workspace:*",
     "@launch/ui": "workspace:*",
     "@patronage/access": "workspace:*",
+    "@patronage/launch-logging": "workspace:*",
     "astro": "7.4.14",
     "emdash": "1.7.0",
     "react": "catalog:",

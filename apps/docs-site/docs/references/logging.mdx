@@ -72,7 +72,7 @@ A field read from `raw` scans the whole line for each row in range, so filter on
 
 ## Workers: one wide event per request
 
-Each vinext app wraps its entry with `withRequestLog` from `@patronage/launch-logging`. Every request then prints one JSON line with the service, method, path (without the query string), status, duration, ray ID, colo, country and ASN. Build assets are skipped. Errors and slow requests are always kept, even when you sample the healthy traffic.
+Each Worker that serves a site, the vinext apps and EmDash, wraps its entry with `withRequestLog` from `@patronage/launch-logging`. Every request then prints one JSON line with the service, method, path (without the query string), status, duration, ray ID, colo, country and ASN. Build assets are skipped. Errors and slow requests are always kept, even when you sample the healthy traffic.
 
 Three fields help with performance:
 

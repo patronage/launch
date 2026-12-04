@@ -73,11 +73,16 @@ const requestIdSchema = z.object({ requestId: z.string().optional() });
 
 /** Anything with a Workers `fetch` handler, such as vinext's worker entry. */
 export interface FetchEntry<TEnv> {
-  fetch: (
+  // A method, not a function property, so an entry whose fetch takes the
+  // Workers runtime's full ExecutionContext (EmDash's) fits: the wrapper hands
+  // on the same context object the runtime gave it, only typed as evlog's
+  // narrower WorkerExecutionContext.
+  // oxlint-disable-next-line typescript/method-signature-style -- a method's parameters are checked bivariantly, which is what lets EmDash's entry fit without a cast.
+  fetch(
     request: Request,
     env: TEnv,
     ctx: WorkerExecutionContext
-  ) => Promise<Response> | Response;
+  ): Promise<Response> | Response;
 }
 
 const clampRate = (rate: number | undefined): number => {
