@@ -1,6 +1,7 @@
 import {
   UpstreamRequestError,
   assertSafeApiUrl,
+  markLastUpstreamFailed,
   upstreamFetch,
   upstreamFetchBytes,
 } from "@patronage/mcp-core";
@@ -33,8 +34,13 @@ const toolResultSchema = z.object({
   structuredContent: recordSchema.optional(),
 });
 
+// JSON-RPC's code for a method the server doesn't offer.
+const METHOD_NOT_FOUND = -32_601;
+
 const rpcResponseSchema = z.object({
-  error: z.object({ message: z.string() }).optional(),
+  error: z
+    .object({ code: z.number().int().optional(), message: z.string() })
+    .optional(),
   result: z.json().optional(),
 });
 
@@ -243,13 +249,23 @@ export const payloadMcpRequest = async (
   const rpc = rpcResponseSchema.safeParse(result.json);
 
   if (!rpc.success) {
+    markLastUpstreamFailed(telemetry, "invalid_mcp_response");
     throw new UpstreamRequestError("Payload returned an invalid MCP response");
   }
 
   if (rpc.data.error) {
-    throw new UpstreamRequestError(
-      `Payload: ${rpc.data.error.message.slice(0, 200)}`
-    );
+    const { code, message } = rpc.data.error;
+    markLastUpstreamFailed(telemetry, `jsonrpc_${code ?? "error"}`);
+
+    // Payload's MCP plugin registers its tools only for a signed-in user, so
+    // a caller it didn't sign in gets "Method not found" for every call.
+    if (code === METHOD_NOT_FOUND) {
+      throw new UpstreamRequestError(
+        "Payload did not sign this request in, so it offered no tools. Check that the editor has a Payload user with their Access email, and that Payload's ACCESS_GATEWAY_AUD and ACCESS_GATEWAY_PROOF_SECRET match the gateway's Access audience and PAYLOAD_ACCESS_PROOF_SECRET."
+      );
+    }
+
+    throw new UpstreamRequestError(`Payload: ${message.slice(0, 200)}`);
   }
 
   return rpc.data.result ?? null;

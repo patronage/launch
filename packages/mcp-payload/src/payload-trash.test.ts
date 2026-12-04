@@ -348,8 +348,9 @@ describe("trash preview", () => {
 
     await preflight([trash()]);
 
+    // The lookups run in parallel, so compare them in a fixed order.
     expect(
-      fake.reads.filter((read) => read.includes("where[and]"))
+      fake.reads.filter((read) => read.includes("where[and]")).toSorted()
     ).toStrictEqual([
       // One collection, the id itself; never the post through itself.
       "/api/posts?depth=0&draft=true&limit=5&select[title]=true&where[and][0][related][equals]=3&where[and][2][id][not_equals]=3",

@@ -359,6 +359,33 @@ describe("code-mode wide-event fields", () => {
     });
   });
 
+  it("marks the call failed when the run failed", () => {
+    const log = requestLogger();
+    log.set({ mcp: { outcome: "success", tool: "execute" } });
+    recordRun(log, {
+      calls: [{ connector: "wp", method: "get", seq: 1, state: "failed" }],
+      error: "WordPress did not accept the request's authentication.",
+      executionId: "exec_1",
+      status: "error",
+    });
+    expect(log.getContext().mcp).toMatchObject({
+      outcome: "error",
+      tool: "execute",
+    });
+  });
+
+  it("leaves a completed run's call successful", () => {
+    const log = requestLogger();
+    log.set({ mcp: { outcome: "success", tool: "execute" } });
+    recordRun(log, {
+      calls: [],
+      executionId: "exec_1",
+      result: null,
+      status: "complete",
+    });
+    expect(log.getContext().mcp?.outcome).toBe("success");
+  });
+
   it("leaves the execution id out when the run never started", () => {
     const log = requestLogger();
     recordRun(log, {

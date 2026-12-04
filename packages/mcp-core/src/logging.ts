@@ -396,6 +396,13 @@ export const recordRun = <TConsumer extends object>(
   }
 
   log.set({ run });
+
+  // The tool call answered, but the script failed: count it as a failed call,
+  // so a report that groups by mcp.outcome sees it. run.status keeps the
+  // detail.
+  if (result.status === "error") {
+    log.set({ mcp: { outcome: "error" } });
+  }
 };
 
 export const recordApprovalSurface = <TConsumer extends object>(

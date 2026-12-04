@@ -322,6 +322,45 @@ const collectUpstreamEvent = (
   telemetry.upstream = collected;
 };
 
+/**
+ * Mark the request just recorded as failed. For an upstream that answers an
+ * error inside a 2xx body, such as a JSON-RPC error from an MCP server, which
+ * the HTTP status alone would log as a success.
+ */
+export const markLastUpstreamFailed = (
+  telemetry: UpstreamTelemetry,
+  errorCode: string
+): void => {
+  const measurement = telemetry.requests.at(-1);
+
+  if (measurement) {
+    measurement.outcome = "error";
+    measurement.errorCode = errorCode;
+  }
+
+  const collected = telemetry.upstream;
+  const event = collected?.requests.at(-1);
+
+  if (!(collected && event)) {
+    return;
+  }
+
+  event.outcome = "error";
+  event.errorCode = errorCode;
+
+  const upstream: UpstreamRequestLog = {
+    auth: collected.auth,
+    requests: [event],
+    target: collected.target,
+  };
+
+  if (collected.actor) {
+    upstream.actor = collected.actor;
+  }
+
+  telemetry.log?.set({ upstream });
+};
+
 const recordUpstreamRequest = (
   telemetry: UpstreamTelemetry,
   url: URL,

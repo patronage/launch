@@ -116,6 +116,7 @@ export {
   UpstreamRequestError,
   assertSafeApiUrl,
   createUpstreamTelemetry,
+  markLastUpstreamFailed,
   numericHeader,
   readBoundedBody,
   recordConnectorRequest,
