@@ -5,7 +5,7 @@ Patronage's own WordPress code, used by the WordPress apps in this repo and, thr
 | Folder | What it is | Composer package |
 | --- | --- | --- |
 | [`patronage-access`](patronage-access) | Cloudflare Access lock, browser login and gateway identity | `patronage/launch-access` |
-| [`patronage-logging`](patronage-logging) | Security events and log files to the site's log bucket | `patronage/launch-logging` |
+| [`patronage-logging`](patronage-logging) | Security events and log files, as rows in the site's Log catalog | `patronage/launch-logging` |
 | [`patronage-headless-revalidate`](patronage-headless-revalidate) | Revalidates the headless front-end when content changes | `patronage/launch-headless-revalidate` |
 | [`patronage-fleet`](patronage-fleet) | Version reports to Patronage Fleet, for Patronage-run sites | `patronage/launch-fleet` |
 | [`patronage-fields`](patronage-fields) | Field groups, post types and seed for Launch's own two installs | (none) |

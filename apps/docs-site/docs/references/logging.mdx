@@ -160,7 +160,7 @@ A site provisioned before the Log catalog keeps its old Logpush job and WordPres
 - The `cf` CLI can't create account Logpush jobs yet (`cf logpush account-jobs create` fails validation). The provision script calls the API directly, so it isn't affected.
 - On hosts where the cron user and the PHP-FPM user differ, as on Cloudways, the plugin's spool folder is shared with their common group. That way, whichever runs first doesn't lock out the other.
 - Zone HTTP request and firewall logs need a plan that includes them. The script tries each job and reports any the plan refuses.
-- Some API details aren't settled by Cloudflare's docs yet, such as the catalog sink type and the names of the send and Basin SQL token permissions. The [package README](https://github.com/patronage/launch/blob/main/packages/logging/README.md#what-cloudflares-docs-leave-open) lists what to check on a first run.
+- Cloudflare's docs left some API details open, such as the catalog sink type, the token permission names and the sink token's reach. A live run settled them on 4 December 2026; the [package README](https://github.com/patronage/launch/blob/main/packages/logging/README.md#checked-on-a-live-account) lists what it found.
 
 ## Cloudflare docs
 
