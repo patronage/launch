@@ -23,7 +23,7 @@ $site_env_config = [
     // Logging (mu-plugins/patronage-logging.php, from wordpress-shared). Off
     // unless both are set; packages/logging's provision script prints them.
     // 'PATRONAGE_LOGGING_ENDPOINT' => 'https://<stream id>.ingest.cloudflare.com',
-    // 'PATRONAGE_LOGGING_TOKEN' => 'Basin send-only token',
+    // 'PATRONAGE_LOGGING_TOKEN' => 'send-only token for this site alone',
     // Host log files to ship too (Cloudways keeps them in ../logs):
     // 'PATRONAGE_LOGGING_FILES' => [dirname(ABSPATH) . '/logs/*.log'],
   ],

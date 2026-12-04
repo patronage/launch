@@ -56,7 +56,8 @@ The token can only send. Whoever takes over the server can add noise but cannot 
 
 ```php
 // Required, both. packages/logging's provision script prints them: the
-// wordpress_events_v1 stream's ingest endpoint and the send-only token.
+// wordpress_events_v1 stream's ingest endpoint and this site's own send-only
+// token (--wordpress-site <host>). Never share a token between sites.
 define( 'PATRONAGE_LOGGING_ENDPOINT', 'https://<stream id>.ingest.cloudflare.com' );
 define( 'PATRONAGE_LOGGING_TOKEN', 'send-only Pipelines token' );
 

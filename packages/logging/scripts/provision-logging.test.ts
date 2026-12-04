@@ -32,8 +32,6 @@ interface Write {
 interface FakeOptions {
   /** Logpush datasets the account's plan refuses. */
   refuse?: string[];
-  /** Refuse these sinks, as Pipelines does for a token it won't accept. */
-  failSink?: (name: string) => boolean;
 }
 
 const API_PREFIX = "/client/v4";
@@ -116,6 +114,12 @@ const fakeCloudflare = (options: FakeOptions = {}) => {
       ]);
     }
 
+    if (method === "GET" && path === `${ACCOUNT}/tokens`) {
+      return ok(
+        tokens.map((tokenName, index) => ({ id: `t${index}`, name: tokenName }))
+      );
+    }
+
     if (method === "POST" && path === `${ACCOUNT}/tokens`) {
       tokens.push(body.name ?? "");
       const id = `token-${newId()}`;
@@ -166,11 +170,6 @@ const fakeCloudflare = (options: FakeOptions = {}) => {
 
     if (method === "GET") {
       return ok(items);
-    }
-
-    if (kind === "sinks" && options.failSink?.(body.name ?? "")) {
-      // Not a refusal the script retries while a new token spreads.
-      return fail(400, 1004, "sink refused");
     }
 
     const item: Named = {
@@ -382,7 +381,7 @@ describe("provision-logging script", () => {
     expect(output).toMatch(/LOGS_READ_TOKEN=value-token-\d+/u);
   });
 
-  it("creates the WordPress table and prints its wp-config values", async () => {
+  it("creates the WordPress table, and asks for each site before minting a token", async () => {
     const api = fakeCloudflare();
 
     const { output } = await runScript(["--name", "demo-site", "--wordpress"]);
@@ -396,8 +395,70 @@ describe("provision-logging script", () => {
     );
 
     const wordpressEndpoint = api.items("streams")[1]?.endpoint ?? "";
+    expect(output).toContain(`WordPress stream endpoint: ${wordpressEndpoint}`);
+    expect(output).toContain("Pass --wordpress-site <host>");
+    expect(api.tokens.filter((token) => token.includes(": "))).toStrictEqual(
+      []
+    );
+  });
+
+  it("gives each WordPress site its own send token, apart from the Logpush job's", async () => {
+    const api = fakeCloudflare();
+
+    const { output } = await runScript([
+      "--name",
+      "demo",
+      "--wordpress-site",
+      "cms.demo.example",
+      "--wordpress-site",
+      "blog.demo.example",
+    ]);
+
+    expect(api.tokens).toStrictEqual(
+      expect.arrayContaining([
+        "demo logs sender",
+        "demo logs sender: cms.demo.example",
+        "demo logs sender: blog.demo.example",
+      ])
+    );
+
+    const wordpressEndpoint = api.items("streams")[1]?.endpoint ?? "";
     expect(output).toContain(`PATRONAGE_LOGGING_ENDPOINT=${wordpressEndpoint}`);
-    expect(output).toMatch(/PATRONAGE_LOGGING_TOKEN=value-token-\d+/u);
+    expect(output).toContain("PATRONAGE_LOGGING_SITE=cms.demo.example");
+    expect(output).toContain("PATRONAGE_LOGGING_SITE=blog.demo.example");
+
+    const siteTokens = [
+      ...output.matchAll(/PATRONAGE_LOGGING_TOKEN=(?<token>\S+)/gu),
+    ].map((match) => match.groups?.token);
+
+    expect(new Set(siteTokens).size).toBe(2);
+  });
+
+  it("leaves a site's existing token alone on a rerun", async () => {
+    const api = fakeCloudflare();
+    const args = ["--name", "demo", "--wordpress-site", "cms.demo.example"];
+
+    await runScript(args);
+    const minted = api.tokens.length;
+    const { output } = await runScript(args);
+
+    expect(api.tokens).toHaveLength(minted);
+    expect(output).toContain(
+      'PATRONAGE_LOGGING_TOKEN=<the token "demo logs sender: cms.demo.example" printed when it was created; to rotate it, delete it and run again>'
+    );
+  });
+
+  it("refuses a site that is not a host name", async () => {
+    fakeCloudflare();
+
+    await expect(
+      runScript([
+        "--name",
+        "demo",
+        "--wordpress-site",
+        "https://cms.demo.example/",
+      ])
+    ).rejects.toThrow(/pass the site's host/u);
   });
 
   it("reuses tokens passed in instead of minting them", async () => {
@@ -424,34 +485,9 @@ describe("provision-logging script", () => {
       worker: true,
     });
     expect(output).toContain(
-      "PATRONAGE_LOGGING_TOKEN=<the LOGS_PIPELINES_SEND_TOKEN you passed>"
-    );
-    expect(output).toContain(
       "LOGS_READ_TOKEN=<the LOGS_READ_TOKEN you passed>"
     );
     expect(output).not.toContain("supplied-");
-  });
-
-  it("mints the WordPress send token on the run that finishes the table, after one that only made its stream", async () => {
-    // The worker table never finishes, so its Logpush job can't mint the
-    // token: only the WordPress table's run can.
-    let wordpressSinkFails = true;
-
-    const api = fakeCloudflare({
-      failSink: (name) => name.includes("worker") || wordpressSinkFails,
-    });
-
-    const args = ["--name", "demo", "--no-account-logs", "--wordpress"];
-
-    await runScript(args);
-    expect(api.names("streams")).toContain("demo_wordpress_events_v1_stream");
-    expect(api.names("sinks")).toStrictEqual([]);
-
-    wordpressSinkFails = false;
-    const { output } = await runScript(args);
-
-    expect(output).toMatch(/PATRONAGE_LOGGING_TOKEN=value-token-\d+/u);
-    expect(output).not.toContain("PATRONAGE_LOGGING_TOKEN=<");
   });
 
   it("keeps only the named Workers and skips account-wide logs on a shared account", async () => {

@@ -5,7 +5,7 @@
 //     --name demo \
 //     [--script <worker name>]... [--no-account-logs] \
 //     [--zone <zone id>]... \
-//     [--wordpress] [--read-token] \
+//     [--wordpress] [--wordpress-site <host>]... [--read-token] \
 //     [--dry-run]
 //
 // It creates, only where missing:
@@ -21,7 +21,13 @@
 //     files under logpush/<dataset>/ (not with --no-account-logs);
 //   - with --zone, zone Logpush jobs for http_requests and firewall_events,
 //     as files under logpush/<dataset>/zone=<id>/;
-//   - with --wordpress, the wordpress_events_v1 table the same way.
+//   - with --wordpress, the wordpress_events_v1 table the same way;
+//   - with --wordpress-site (repeatable; implies --wordpress), a send-only
+//     token for each WordPress install, `<name> logs sender: <host>`. Each
+//     site holds its own, so a compromised site's token can be revoked
+//     without touching another site or the Logpush job. A site whose token
+//     already exists is left alone: to rotate it, delete the token and run
+//     again.
 //
 // A job a plan does not allow is reported and skipped; the rest still run.
 // Each Worker turns its own Logpush on at deploy: set WORKER_LOGPUSH=true in
@@ -30,7 +36,7 @@
 // Tokens. Each is created only when something that needs it is created, at
 // most once a run, and printed once, because its value is never shown again.
 // Pass a stored one back to reuse it:
-//   LOGS_PIPELINES_SEND_TOKEN   send-only, for Logpush and WordPress
+//   LOGS_PIPELINES_SEND_TOKEN   send-only, for the worker Logpush job
 //   LOGS_CATALOG_WRITE_TOKEN    object writes on the bucket and catalog writes on
 //                               the account, for the sinks
 //   LOGS_READ_TOKEN             catalog, object and Basin SQL reads on the bucket
@@ -52,6 +58,7 @@ import {
   createCatalogWriteToken,
   createPipelinesSendToken,
   ensureBucket,
+  hasTokenNamed,
   ensureCatalog,
   ensureLogpushJob,
   ensureLogTable,
@@ -78,6 +85,7 @@ const { values } = parseArgs({
     "read-token": { type: "boolean" },
     script: { multiple: true, type: "string" },
     wordpress: { type: "boolean" },
+    "wordpress-site": { multiple: true, type: "string" },
     zone: { multiple: true, type: "string" },
   },
 });
@@ -91,6 +99,16 @@ if (!(apiToken && accountId)) {
 
 if (!values.name || !/^[a-z0-9-]+$/u.test(values.name)) {
   throw new Error("Pass --name: lowercase letters, digits and hyphens.");
+}
+
+const wordpressSites = values["wordpress-site"] ?? [];
+
+for (const site of wordpressSites) {
+  if (!/^[a-z0-9.-]+$/u.test(site)) {
+    throw new Error(
+      `--wordpress-site ${site}: pass the site's host, such as cms.example.org.`
+    );
+  }
 }
 
 const { name } = values;
@@ -169,9 +187,23 @@ const lazyToken = (
 
 const sendToken = lazyToken(
   "LOGS_PIPELINES_SEND_TOKEN",
-  "a send-only Pipelines token",
+  "a send-only Pipelines token for the worker Logpush job",
   () => createPipelinesSendToken(client, `${name} logs sender`)
 );
+
+/** A WordPress install's own send token, minted once and named for it. */
+const siteSendToken = async (site: string): Promise<string> => {
+  const tokenName = `${name} logs sender: ${site}`;
+
+  if (await hasTokenNamed(client, tokenName)) {
+    return `<the token "${tokenName}" printed when it was created; to rotate it, delete it and run again>`;
+  }
+
+  const token = await createPipelinesSendToken(client, tokenName);
+  console.log(`Created ${tokenName}. It is shown only now.`);
+
+  return token;
+};
 
 const catalogWriteToken = lazyToken(
   "LOGS_CATALOG_WRITE_TOKEN",
@@ -313,34 +345,46 @@ for (const job of jobs) {
   await attempt(`Logpush ${job.name}`, () => ensureLogpushJob(client, job));
 }
 
-if (values.wordpress) {
+if (values.wordpress || wordpressSites.length > 0) {
   const wordpressTable = await ensureTable(
     `Table ${namespace}.wordpress_events_v1`,
     wordpressEventsSpec
   );
 
   if (wordpressTable) {
-    // WordPress needs the send token. Mint one if this run created any part
-    // of the table and none was passed; otherwise point at the stored one. A
-    // run that created the stream and then failed further on has minted
-    // nothing yet, so the run that finishes the table mints it.
-    if (sendToken.supplied === undefined && wordpressTable.created.length > 0) {
-      await attempt("Send token for WordPress", async () => {
-        await sendToken.ensure();
+    const endpoint =
+      wordpressTable.endpoint ??
+      `<HTTP endpoint of stream ${wordpressTable.streamId}>`;
+
+    if (wordpressSites.length === 0) {
+      console.log(
+        [
+          "",
+          `WordPress stream endpoint: ${endpoint}`,
+          "Pass --wordpress-site <host> for each install to mint its send token.",
+        ].join("\n")
+      );
+    }
+
+    for (const site of wordpressSites) {
+      // oxlint-disable-next-line no-await-in-loop -- one site at a time, so each site's settings print together.
+      await attempt(`Send token for ${site}`, async () => {
+        const token = await siteSendToken(site);
+
+        console.log(
+          [
+            "",
+            `Set these in ${site}'s wp-config (see`,
+            "wordpress-shared/patronage-logging/README.md):",
+            `  PATRONAGE_LOGGING_ENDPOINT=${endpoint}`,
+            `  PATRONAGE_LOGGING_TOKEN=${token}`,
+            `  PATRONAGE_LOGGING_SITE=${site}`,
+          ].join("\n")
+        );
 
         return "ready";
       });
     }
-
-    console.log(
-      [
-        "",
-        "Set these in the WordPress install's wp-config (see",
-        "wordpress-shared/patronage-logging/README.md):",
-        `  PATRONAGE_LOGGING_ENDPOINT=${wordpressTable.endpoint ?? `<HTTP endpoint of stream ${wordpressTable.streamId}>`}`,
-        `  PATRONAGE_LOGGING_TOKEN=${sendToken.display()}`,
-      ].join("\n")
-    );
   }
 }
 

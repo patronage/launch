@@ -317,6 +317,27 @@ export const createBucketWriteCredentials = async (
   };
 };
 
+const tokenListSchema = z.array(
+  z.object({ id: z.string(), name: z.string() }).loose()
+);
+
+/**
+ * Whether the account has a token with this exact name. The script names each
+ * site's send token, so a rerun finds it instead of minting a second one.
+ */
+export const hasTokenNamed = async (
+  client: ApiClient,
+  name: string
+): Promise<boolean> => {
+  const tokens = await client.request(
+    "GET",
+    "/tokens?per_page=100",
+    tokenListSchema
+  );
+
+  return tokens.some((token) => token.name === name);
+};
+
 /**
  * Create an account-owned token that can only send to Basin Pipelines
  * streams. Logpush and WordPress hold it: they can add rows but never read or

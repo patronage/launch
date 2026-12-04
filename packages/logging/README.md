@@ -74,7 +74,8 @@ export default withRequestLog(withProbeGuard(entry), {
 CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... \
   pnpm --filter @patronage/launch-logging logging:provision \
   --name demo [--script <worker>]... [--no-account-logs] \
-  [--zone <zone id>]... [--wordpress] [--read-token] [--dry-run]
+  [--zone <zone id>]... [--wordpress] [--wordpress-site <host>]... \
+  [--read-token] [--dry-run]
 ```
 
 It creates whatever is missing, by name, and leaves the rest alone. The namespace is the name with hyphens as underscores (`demo-site` becomes `demo_site`).
@@ -87,6 +88,7 @@ It creates whatever is missing, by name, and leaves the rest alone. The namespac
 | Logpush jobs of `audit_logs_v2` and `access_requests` (account), as files | `<name>-audit-logs-v2`, `<name>-access-requests` |
 | With `--zone`: `http_requests` and `firewall_events`, as files | `<name>-http-requests`, `<name>-firewall-events` |
 | With `--wordpress`: `wordpress_events_v1` stream, sink, pipeline | `<ns>_wordpress_events_v1_stream`, `_sink`, `_pipeline` |
+| With `--wordpress-site <host>` (repeatable; implies `--wordpress`): that site's send-only token | `<name> logs sender: <host>` |
 
 The worker job's name carries the table, so it never collides with the `<name>-workers-trace-events` job that ADR 0016's version of this script created. Run both until the new table is proven, then delete the old job, the old WordPress stream, sink and pipeline, and their files by hand. Nothing converts old files.
 
@@ -122,14 +124,15 @@ Each token is created only when something that needs it is created, at most once
 
 | Variable | Can | Used by | Created when |
 | --- | --- | --- | --- |
-| `LOGS_PIPELINES_SEND_TOKEN` | send to any stream on the account | the worker Logpush job, WordPress | the worker job or the WordPress stream is created |
+| `LOGS_PIPELINES_SEND_TOKEN` | send to any stream on the account | the worker Logpush job | the worker job is created |
+| one per `--wordpress-site` (printed as `PATRONAGE_LOGGING_TOKEN`) | send to any stream on the account | that WordPress site | the run names the site and no token of that name exists |
 | `LOGS_CATALOG_WRITE_TOKEN` | object writes on the bucket, and Data Catalog writes on the account (Pipelines refuses a sink token without them) | the sinks | a sink is created |
 | `LOGS_READ_TOKEN` | Data Catalog, object and Basin SQL reads on the bucket | the MCP gateway's `logs` connector, anything that queries | the catalog is first enabled, or with `--read-token` |
 | `LOGS_R2_ACCESS_KEY_ID`, `LOGS_R2_SECRET_ACCESS_KEY` | object writes on the bucket, as an S3 pair | the file jobs | a file job is created |
 
 The S3 pair is the same one ADR 0016's script made. ADR 0028 counts three tokens; the file jobs still need this fourth, since Logpush writes to R2 with S3 credentials.
 
-With `--wordpress` the script prints `PATRONAGE_LOGGING_ENDPOINT` (the WordPress stream's ingest URL) and `PATRONAGE_LOGGING_TOKEN` for `wp-config`; see [`wordpress-shared/patronage-logging`](../../wordpress-shared/patronage-logging/README.md). Every run prints the settings for the MCP gateway's `logs` connector: `LOGS_CATALOG_ACCOUNT_ID`, `LOGS_CATALOG_BUCKET`, `LOGS_CATALOG_NAMESPACE` and `LOGS_READ_TOKEN`. A token the run did not create is printed as a placeholder.
+For each `--wordpress-site` the script prints `PATRONAGE_LOGGING_ENDPOINT` (the WordPress stream's ingest URL), that site's own `PATRONAGE_LOGGING_TOKEN` and `PATRONAGE_LOGGING_SITE` for `wp-config`. Pipelines Send cannot be limited to one stream, so a site token is no narrower than any other, but each site holding its own means a compromised one can be revoked alone. A rerun leaves a site's existing token alone; to rotate it, delete it and run again; see [`wordpress-shared/patronage-logging`](../../wordpress-shared/patronage-logging/README.md). Every run prints the settings for the MCP gateway's `logs` connector: `LOGS_CATALOG_ACCOUNT_ID`, `LOGS_CATALOG_BUCKET`, `LOGS_CATALOG_NAMESPACE` and `LOGS_READ_TOKEN`. A token the run did not create is printed as a placeholder.
 
 The API token that runs the script needs Account Settings Read, Logs Write (account, and zone for `--zone`), Workers R2 Storage Write, Workers R2 Data Catalog Write, Pipelines Write, and Account API Tokens Write unless every token above is passed in.
 

@@ -136,13 +136,14 @@ Requests never wait on the network. Events go to a spool file, and a server cron
    - the `worker_events_v1` stream, Iceberg sink and pipeline, and an account Logpush job of Worker trace events that posts to that stream (with `--script`, the job keeps only those Workers);
    - the account Logpush jobs for audit logs and Access logins, as files (not with `--no-account-logs`);
    - with `--zone`, that zone's HTTP request and firewall jobs, as files;
-   - with `--wordpress`, the `wordpress_events_v1` stream, sink and pipeline.
+   - with `--wordpress`, the `wordpress_events_v1` stream, sink and pipeline;
+   - with `--wordpress-site <host>`, once for each WordPress install, that site's own send-only token. A compromised site's token can then be revoked without touching another site or the Logpush job.
 
-   It creates a token only when something that needs it is created, and prints each one once: a send-only token for Logpush and WordPress, a catalog write token for the sinks, a read token for queries, and an R2 key pair for the file jobs. Store them and pass them back on later runs. Every run prints the settings for the MCP gateway's `logs` connector (`LOGS_CATALOG_ACCOUNT_ID`, `LOGS_CATALOG_BUCKET`, `LOGS_CATALOG_NAMESPACE`, `LOGS_READ_TOKEN`), and with `--wordpress` the two WordPress constants you'll need in step 3. `--dry-run` shows what it would create without changing anything.
+   It creates a token only when something that needs it is created, and prints each one once: a send-only token for the worker Logpush job, one for each WordPress site, a catalog write token for the sinks, a read token for queries, and an R2 key pair for the file jobs. Store them and pass them back on later runs. Every run prints the settings for the MCP gateway's `logs` connector (`LOGS_CATALOG_ACCOUNT_ID`, `LOGS_CATALOG_BUCKET`, `LOGS_CATALOG_NAMESPACE`, `LOGS_READ_TOKEN`), and, for each `--wordpress-site`, the WordPress constants you'll need in step 3. `--dry-run` shows what it would create without changing anything.
 
 2. **Turn on Logpush for each Worker.** Set `WORKER_LOGPUSH=true` in the Worker's Workers Builds environment and redeploy.
 
-3. **Turn on WordPress.** Add `PATRONAGE_LOGGING_ENDPOINT` and `PATRONAGE_LOGGING_TOKEN` (and optionally `PATRONAGE_LOGGING_FILES`) to the server's `wp-config.php`. Then add the five-minute cron and check the setup with `wp patronage-logging status` and `wp patronage-logging test`.
+3. **Turn on WordPress.** Add the site's `PATRONAGE_LOGGING_ENDPOINT`, `PATRONAGE_LOGGING_TOKEN` and `PATRONAGE_LOGGING_SITE` (and optionally `PATRONAGE_LOGGING_FILES`) to the server's `wp-config.php`. To rotate a site's token, delete it in the dashboard and run the script again with that `--wordpress-site`. Then add the five-minute cron and check the setup with `wp patronage-logging status` and `wp patronage-logging test`.
 
 A name can cover one site, all of Launch's Reference sites, or a client's site on its own account. Without `--script` and `--no-account-logs`, the jobs cover the whole account, which suits a site with its own Cloudflare account. On an account shared with other sites, pass each of the site's Workers with `--script` and add `--no-account-logs`, so one catalog doesn't collect every Worker's logs and the whole account's audit trail. The Launch demo is set up that way.
 
