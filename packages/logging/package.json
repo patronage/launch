@@ -1,7 +1,7 @@
 {
   "name": "@patronage/launch-logging",
   "version": "0.3.0",
-  "description": "Wide-event logging for Launch Workers with evlog, and provisioning for a site's log store: R2, Logpush jobs and a Basin Pipelines stream for WordPress.",
+  "description": "Wide-event logging for Launch Workers with evlog, and provisioning for a Log catalog: R2 Data Catalog tables fed by Basin Pipelines and Logpush.",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -16,7 +16,8 @@
   "exports": {
     ".": "./src/worker.ts",
     "./cloudflare": "./src/cloudflare.ts",
-    "./probe": "./src/probe.ts"
+    "./probe": "./src/probe.ts",
+    "./access": "./src/access-identity.ts"
   },
   "publishConfig": {
     "exports": {
@@ -31,6 +32,10 @@
       "./probe": {
         "types": "./dist/probe.d.ts",
         "default": "./dist/probe.js"
+      },
+      "./access": {
+        "types": "./dist/access-identity.d.ts",
+        "default": "./dist/access-identity.js"
       }
     },
     "access": "public"
@@ -43,11 +48,13 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@patronage/access": "workspace:*",
     "evlog": "2.39.0",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/node": "catalog:",
+    "jose": "6.2.19",
     "tsdown": "0.23.7",
     "vitest": "catalog:"
   },

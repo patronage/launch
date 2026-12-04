@@ -55,13 +55,16 @@ export type StreamOutcome =
   | "pending";
 
 export interface UpstreamRequestEvent {
-  // The connector that made the request (`wp`, `payload`).
+  // The connector that made the request (`wp`, `payload`, `logs`).
   connector?: string;
   durationMs: number;
   errorCode?: string;
   method: "DELETE" | "GET" | "HEAD" | "PATCH" | "POST" | "PUT" | "OTHER";
   outcome: "error" | "success";
   path: string;
+  // How many rows a query answered with, for a connector that reads rows
+  // (`logs`). A count only: the rows themselves never reach the wide event.
+  rows?: number;
   status: number;
 }
 
@@ -89,7 +92,10 @@ export type UpstreamActor = z.infer<typeof upstreamActorSchema>;
 // than growing the event without bound.
 export interface UpstreamRequestLog {
   actor?: UpstreamActor;
-  auth: "access-jwt";
+  // How the first request was signed: the editor's forwarded Access JWT for a
+  // CMS, or the deployment's own API token for a read-only connector such as
+  // `logs`.
+  auth: "access-jwt" | "api-token";
   requests: UpstreamRequestEvent[];
   target: string;
   truncated?: number;
@@ -99,6 +105,10 @@ export interface McpWideEvent {
   // The Worker's name, so the event's own field agrees with Workers Logs'
   // `$metadata.service`. Set from `WORKER_NAME`; `launch-mcp` without it.
   service?: string;
+  // The deployment the event came from (`production`, `preview`), from
+  // `DEPLOYMENT_ENVIRONMENT`. Overrides evlog's own default, which knows only
+  // that it runs on Workers.
+  environment?: string;
   approval?: {
     actor?: string;
     approverOpaque?: string;
@@ -135,6 +145,11 @@ export interface McpWideEvent {
   };
   // Absent on a request that never reached `/mcp` (a scanner probe).
   mcp?: {
+    // The connector or connectors the call used, by sandbox global (`wp`,
+    // `payload`, `emdash`, `logs`): sorted, de-duplicated and comma-joined
+    // when there are several, as in `logs,wp`. Absent on a call that reached
+    // no connector. Read from `worker_events_v1.raw` (ADR 0028).
+    connector?: string;
     durationMs?: number;
     // The class name of a failure whose message the caller was not given. It
     // is the only trace of what went wrong, and a class name carries no
@@ -290,6 +305,40 @@ export const recordConsumerWrite = <TConsumer extends object>(
   });
 };
 
+const MAX_CONNECTOR_NAME = 32;
+const CONNECTOR_NAME = /^[a-z][a-z0-9_]*$/u;
+
+// The names already on the event and the ones given, as one sorted,
+// comma-joined string. A name that is not a plain sandbox global is dropped,
+// so nothing but a connector's own name reaches the column.
+export const joinConnectors = (
+  current: string | undefined,
+  names: Iterable<string>
+): string | undefined => {
+  const all = new Set(current ? current.split(",") : []);
+
+  for (const name of names) {
+    if (name.length <= MAX_CONNECTOR_NAME && CONNECTOR_NAME.test(name)) {
+      all.add(name);
+    }
+  }
+
+  return all.size > 0 ? [...all].toSorted().join(",") : undefined;
+};
+
+// Adds to `mcp.connector` rather than replacing it: one request can run code
+// against two connectors, and evlog would otherwise keep only the last set.
+export const recordConnectors = <TConsumer extends object>(
+  log: McpRequestLogger<TConsumer>,
+  names: Iterable<string>
+): void => {
+  const connector = joinConnectors(log.getContext().mcp?.connector, names);
+
+  if (connector) {
+    log.set({ mcp: { connector } });
+  }
+};
+
 // The Durable Object makes every CMS request now, so the records reach
 // the wide event over RPC rather than from `wpFetch` in this process. Evlog
 // merges arrays, so two RPCs in one HTTP request contribute both their records.
@@ -299,6 +348,12 @@ export const recordUpstreamRequests = <TConsumer extends object>(
 ): void => {
   if (upstream) {
     log.set({ upstream });
+    recordConnectors(
+      log,
+      upstream.requests.flatMap((request) =>
+        request.connector ? [request.connector] : []
+      )
+    );
   }
 };
 
@@ -306,6 +361,13 @@ export const recordRun = <TConsumer extends object>(
   log: McpRequestLogger<TConsumer>,
   result: ExecuteResult
 ): void => {
+  recordConnectors(
+    log,
+    (result.status === "paused" ? result.pending : result.calls).map(
+      (call) => call.connector
+    )
+  );
+
   if (result.status === "paused") {
     const [first] = result.pending;
 
@@ -334,6 +396,13 @@ export const recordRun = <TConsumer extends object>(
   }
 
   log.set({ run });
+
+  // The tool call answered, but the script failed: count it as a failed call,
+  // so a report that groups by mcp.outcome sees it. run.status keeps the
+  // detail.
+  if (result.status === "error") {
+    log.set({ mcp: { outcome: "error" } });
+  }
 };
 
 export const recordApprovalSurface = <TConsumer extends object>(
@@ -599,6 +668,12 @@ export const withMcpRequestLog = <
 
     if (env.WORKER_NAME) {
       log.set({ service: env.WORKER_NAME });
+    }
+
+    // The event's top-level `environment` and `deployment.environment` say
+    // the same thing; without the setting evlog's default stands.
+    if (env.DEPLOYMENT_ENVIRONMENT) {
+      log.set({ environment: env.DEPLOYMENT_ENVIRONMENT });
     }
 
     log.set({

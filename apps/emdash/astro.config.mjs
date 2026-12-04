@@ -15,7 +15,13 @@ import { newsRules } from "./src/plugins/news-rules.ts";
 // Cloudflare Access application in front of /_emdash/* (ADR 0011) and reads
 // its audience tag from the ACCESS_AUD binding at runtime. Without it (local
 // dev), EmDash uses its own passkey sign-in; scripts/deploy.mjs refuses that.
-const teamDomain = process.env.ACCESS_TEAM_DOMAIN;
+// EmDash wants the bare host (team.cloudflareaccess.com) and adds the scheme
+// itself; the other apps take https://team.cloudflareaccess.com. Accept either:
+// with the scheme left on, every Access sign-in to the admin fails with a 401.
+const teamDomain = process.env.ACCESS_TEAM_DOMAIN?.replace(
+  /^https?:\/\//u,
+  ""
+).replace(/\/+$/u, "");
 
 // With EMAIL_FROM set at build time, EmDash sends form notifications, magic
 // links and invites through Cloudflare Email Sending (the EMAIL binding in

@@ -298,7 +298,7 @@ const boundedMethod = (
 // records in memory either.
 const collectUpstreamEvent = (
   telemetry: UpstreamTelemetry,
-  auth: UpstreamAuth["kind"],
+  auth: UpstreamRequestLog["auth"],
   target: string,
   event: UpstreamRequestEvent,
   actor?: UpstreamActor
@@ -320,6 +320,45 @@ const collectUpstreamEvent = (
   }
 
   telemetry.upstream = collected;
+};
+
+/**
+ * Mark the request just recorded as failed. For an upstream that answers an
+ * error inside a 2xx body, such as a JSON-RPC error from an MCP server, which
+ * the HTTP status alone would log as a success.
+ */
+export const markLastUpstreamFailed = (
+  telemetry: UpstreamTelemetry,
+  errorCode: string
+): void => {
+  const measurement = telemetry.requests.at(-1);
+
+  if (measurement) {
+    measurement.outcome = "error";
+    measurement.errorCode = errorCode;
+  }
+
+  const collected = telemetry.upstream;
+  const event = collected?.requests.at(-1);
+
+  if (!(collected && event)) {
+    return;
+  }
+
+  event.outcome = "error";
+  event.errorCode = errorCode;
+
+  const upstream: UpstreamRequestLog = {
+    auth: collected.auth,
+    requests: [event],
+    target: collected.target,
+  };
+
+  if (collected.actor) {
+    upstream.actor = collected.actor;
+  }
+
+  telemetry.log?.set({ upstream });
 };
 
 const recordUpstreamRequest = (
@@ -361,6 +400,73 @@ const recordUpstreamRequest = (
   }
 
   telemetry.log?.set({ upstream });
+};
+
+export interface ConnectorRequestRecord {
+  // The connector's sandbox global, such as `logs`.
+  connector: string;
+  durationMs: number;
+  errorCode?: string;
+  method: string;
+  outcome: "error" | "ok";
+  // A count of the rows answered, never the rows.
+  rows?: number;
+  status: number;
+  url: URL;
+}
+
+/**
+ * Records one request a connector made with the deployment's own API token
+ * rather than through `upstreamFetch`, such as a `logs` query. It lands on
+ * the wide event beside CMS requests, under the same bound, and names its
+ * connector so `mcp.connector` can.
+ */
+export const recordConnectorRequest = (
+  telemetry: UpstreamTelemetry,
+  record: ConnectorRequestRecord
+): void => {
+  const path = boundedPath(record.url);
+
+  const measurement: UpstreamRequestMeasurement = {
+    durationMs: record.durationMs,
+    method: record.method,
+    outcome: record.outcome,
+    path,
+    status: record.status,
+  };
+
+  if (record.errorCode) {
+    measurement.errorCode = record.errorCode;
+  }
+
+  telemetry.requests.push(measurement);
+
+  const event: UpstreamRequestEvent = {
+    connector: record.connector,
+    durationMs: record.durationMs,
+    method: boundedMethod(record.method),
+    outcome: record.outcome === "ok" ? "success" : "error",
+    path,
+    status: record.status,
+  };
+
+  if (record.errorCode) {
+    event.errorCode = record.errorCode;
+  }
+
+  if (record.rows !== undefined) {
+    event.rows = record.rows;
+  }
+
+  collectUpstreamEvent(telemetry, "api-token", record.url.hostname, event);
+
+  telemetry.log?.set({
+    upstream: {
+      auth: "api-token",
+      requests: [event],
+      target: record.url.hostname,
+    },
+  });
 };
 
 // The request every upstream call makes: the editor's Access JWT, the

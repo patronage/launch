@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import manifest from "../package.json";
 import {
   boundedPath,
+  joinConnectors,
   opaqueSubject,
   recordApprovalDecision,
   recordConsumerWrite,
@@ -75,6 +76,7 @@ describe(withMcpRequestLog, () => {
         token: "[REDACTED]",
       },
       deployment: { environment: "test" },
+      environment: "test",
       http: {
         status: 200,
         stream: { outcome: "not_streamed" },
@@ -357,6 +359,33 @@ describe("code-mode wide-event fields", () => {
     });
   });
 
+  it("marks the call failed when the run failed", () => {
+    const log = requestLogger();
+    log.set({ mcp: { outcome: "success", tool: "execute" } });
+    recordRun(log, {
+      calls: [{ connector: "wp", method: "get", seq: 1, state: "failed" }],
+      error: "WordPress did not accept the request's authentication.",
+      executionId: "exec_1",
+      status: "error",
+    });
+    expect(log.getContext().mcp).toMatchObject({
+      outcome: "error",
+      tool: "execute",
+    });
+  });
+
+  it("leaves a completed run's call successful", () => {
+    const log = requestLogger();
+    log.set({ mcp: { outcome: "success", tool: "execute" } });
+    recordRun(log, {
+      calls: [],
+      executionId: "exec_1",
+      result: null,
+      status: "complete",
+    });
+    expect(log.getContext().mcp?.outcome).toBe("success");
+  });
+
   it("leaves the execution id out when the run never started", () => {
     const log = requestLogger();
     recordRun(log, {
@@ -368,6 +397,95 @@ describe("code-mode wide-event fields", () => {
       status: "error",
       toolCalls: 0,
     });
+  });
+
+  it("names the connector a run used as mcp.connector", () => {
+    const log = requestLogger();
+    recordRun(log, {
+      calls: [
+        { connector: "wp", method: "graphql", seq: 1, state: "applied" },
+        { connector: "wp", method: "get", seq: 2, state: "applied" },
+      ],
+      executionId: "exec_1",
+      result: null,
+      status: "complete",
+    });
+    expect(log.getContext().mcp?.connector).toBe("wp");
+  });
+
+  it("joins several connectors sorted, once each", () => {
+    const log = requestLogger();
+    recordRun(log, {
+      calls: [
+        { connector: "wp", method: "get", seq: 1, state: "applied" },
+        { connector: "logs", method: "query", seq: 2, state: "applied" },
+        { connector: "wp", method: "get", seq: 3, state: "applied" },
+      ],
+      error: "boom",
+      status: "error",
+    });
+    expect(log.getContext().mcp?.connector).toBe("logs,wp");
+  });
+
+  it("names the connector a paused run is waiting on", () => {
+    const log = requestLogger();
+    recordRun(log, {
+      executionId: "exec_1",
+      pending: [
+        {
+          connector: "payload",
+          intent: "Fix",
+          method: "apply",
+          sentences: [],
+          seq: 1,
+        },
+      ],
+      status: "paused",
+      summary: "Paused",
+    });
+    expect(log.getContext().mcp?.connector).toBe("payload");
+  });
+
+  it("adds connectors from upstream requests to those already named", () => {
+    const log = requestLogger();
+    recordUpstreamRequests(log, {
+      auth: "access-jwt",
+      requests: [
+        {
+          connector: "emdash",
+          durationMs: 1,
+          method: "GET",
+          outcome: "success",
+          path: "/_emdash/api/content",
+          status: 200,
+        },
+      ],
+      target: "cms.example",
+    });
+    recordRun(log, {
+      calls: [{ connector: "wp", method: "get", seq: 1, state: "applied" }],
+      result: null,
+      status: "complete",
+    });
+    expect(log.getContext().mcp?.connector).toBe("emdash,wp");
+  });
+
+  it("leaves mcp.connector out of a run that reached no connector", () => {
+    const log = requestLogger();
+    recordRun(log, {
+      calls: [],
+      error: "Runtime unavailable",
+      status: "error",
+    });
+    expect(log.getContext().mcp?.connector).toBeUndefined();
+  });
+
+  it("keeps only plain sandbox names in mcp.connector", () => {
+    expect(joinConnectors(undefined, ["wp", "Bad Name", "x".repeat(40)])).toBe(
+      "wp"
+    );
+    expect(joinConnectors("logs", [])).toBe("logs");
+    expect(joinConnectors(undefined, [])).toBeUndefined();
   });
 
   it("reports this package's version as the service version", () => {

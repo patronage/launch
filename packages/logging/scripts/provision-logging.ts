@@ -1,53 +1,79 @@
-// Provision a site's log store through the Cloudflare API, by name.
+// Provision a Log catalog through the Cloudflare API, by name (ADR 0028).
 //
 //   CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... \
 //   pnpm --filter @patronage/launch-logging logging:provision \
 //     --name demo \
 //     [--script <worker name>]... [--no-account-logs] \
-//     [--zone <zone id>] \
-//     [--wordpress] \
+//     [--zone <zone id>]... \
+//     [--wordpress] [--wordpress-site <host>]... [--read-token] \
 //     [--dry-run]
 //
 // It creates, only where missing:
-//   - the R2 bucket `<name>-logs`;
-//   - account Logpush jobs for workers_trace_events, audit_logs_v2 and
-//     access_requests, each writing NDJSON under logpush/<dataset>/;
-//   - with --script (repeatable), the workers_trace_events job keeps only
+//   - the R2 bucket `<name>-logs`, with R2 Data Catalog on; the catalog
+//     namespace is `<name>` with hyphens as underscores;
+//   - the worker_events_v1 table: a typed stream, an Iceberg sink into the
+//     namespace and the pipeline joining them, all named
+//     `<namespace>_worker_events_v1_{stream,sink,pipeline}`;
+//   - an account Logpush job of workers_trace_events, `<name>-worker-events-v1`,
+//     that posts to that stream; with --script (repeatable) it keeps only
 //     those Workers, for an account that other sites share;
-//   - with --no-account-logs, no audit_logs_v2 or access_requests jobs, so a
-//     site on a shared account does not collect the whole account's logs;
-//   - with --zone, zone Logpush jobs for http_requests and firewall_events;
-//   - with --wordpress, a Basin Pipelines stream, sink and pipeline that write
-//     WordPress events under events/wordpress/, plus a send-only token.
+//   - account Logpush jobs for audit_logs_v2 and access_requests, as NDJSON
+//     files under logpush/<dataset>/ (not with --no-account-logs);
+//   - with --zone, zone Logpush jobs for http_requests and firewall_events,
+//     as files under logpush/<dataset>/zone=<id>/;
+//   - with --wordpress, the wordpress_events_v1 table the same way;
+//   - with --wordpress-site (repeatable; implies --wordpress), a send-only
+//     token for each WordPress install, `<name> logs sender: <host>`. Each
+//     site holds its own, so a compromised site's token can be revoked
+//     without touching another site or the Logpush job. A site whose token
+//     already exists is left alone: to rotate it, delete the token and run
+//     again.
 //
 // A job a plan does not allow is reported and skipped; the rest still run.
 // Each Worker turns its own Logpush on at deploy: set WORKER_LOGPUSH=true in
 // its build environment (cloudflare.config.ts reads it).
 //
-// R2 credentials: set LOGS_R2_ACCESS_KEY_ID and LOGS_R2_SECRET_ACCESS_KEY to
-// reuse a pair, or leave them unset and, when a job or sink has to be created,
-// the script creates one bucket-scoped token and prints the pair once so you
-// can store it. A run that finds everything in place creates no token.
+// Tokens. Each is created only when something that needs it is created, at
+// most once a run, and printed once, because its value is never shown again.
+// Pass a stored one back to reuse it:
+//   LOGS_PIPELINES_SEND_TOKEN   send-only, for the worker Logpush job
+//   LOGS_CATALOG_WRITE_TOKEN    object writes on the bucket and catalog writes on
+//                               the account, for the sinks
+//   LOGS_READ_TOKEN             catalog, object and Basin SQL reads on the bucket
+//   LOGS_R2_ACCESS_KEY_ID, LOGS_R2_SECRET_ACCESS_KEY
+//                               object writes on the bucket, for the file jobs
+// The read token is created when the catalog is first enabled, or on any run
+// with --read-token.
 //
-// The API token needs: Account Settings Read, Logs Edit (account, and zone for
-// --zone), Workers R2 Storage Edit,
-// Pipelines Edit (for --wordpress), and API Tokens Edit (unless both the R2
-// pair and, for --wordpress, a send token are supplied).
+// The API token needs: Account Settings Read, Logs Write (account, and zone
+// for --zone), Workers R2 Storage Write, Workers R2 Data Catalog Write,
+// Pipelines Write, and Account API Tokens Write unless every token above is
+// passed in.
 import { parseArgs } from "node:util";
 
 import {
   apiClient,
-  scriptFilter,
   createBucketWriteCredentials,
+  createCatalogReadToken,
+  createCatalogWriteToken,
   createPipelinesSendToken,
   ensureBucket,
+  hasTokenNamed,
+  ensureCatalog,
   ensureLogpushJob,
-  ensureWordPressStream,
+  ensureLogTable,
+  namespaceFor,
+  scriptFilter,
+  TRACE_EVENT_SCHEMA,
+  wordpressEventsSpec,
+  workerEventsSpec,
 } from "../src/cloudflare.ts";
 import type {
   LogpushJobSpec,
+  LogTableResult,
   S3Credentials,
   S3CredentialsSource,
+  SecretSource,
 } from "../src/cloudflare.ts";
 
 const { values } = parseArgs({
@@ -56,8 +82,10 @@ const { values } = parseArgs({
     "dry-run": { type: "boolean" },
     name: { type: "string" },
     "no-account-logs": { type: "boolean" },
+    "read-token": { type: "boolean" },
     script: { multiple: true, type: "string" },
     wordpress: { type: "boolean" },
+    "wordpress-site": { multiple: true, type: "string" },
     zone: { multiple: true, type: "string" },
   },
 });
@@ -73,8 +101,19 @@ if (!values.name || !/^[a-z0-9-]+$/u.test(values.name)) {
   throw new Error("Pass --name: lowercase letters, digits and hyphens.");
 }
 
+const wordpressSites = values["wordpress-site"] ?? [];
+
+for (const site of wordpressSites) {
+  if (!/^[a-z0-9.-]+$/u.test(site)) {
+    throw new Error(
+      `--wordpress-site ${site}: pass the site's host, such as cms.example.org.`
+    );
+  }
+}
+
 const { name } = values;
 const bucket = values.bucket ?? `${name}-logs`;
+const namespace = namespaceFor(name);
 
 const client = apiClient({
   accountId,
@@ -94,12 +133,128 @@ const attempt = async (label: string, step: () => Promise<string>) => {
   }
 };
 
+/** An environment variable, or undefined when it is unset or empty. */
+const env = (key: string): string | undefined => process.env[key] || undefined;
+
+/**
+ * A token from the environment, or one minted the first time something asks
+ * for it and printed straight away. `minted()` is its value when this run
+ * created it.
+ */
+const lazyToken = (
+  envKey: string,
+  label: string,
+  mint: () => Promise<string>
+) => {
+  const supplied = env(envKey);
+  let pending: Promise<string> | undefined;
+  let value: string | undefined;
+
+  const source: SecretSource = () => {
+    if (supplied !== undefined) {
+      return Promise.resolve(supplied);
+    }
+
+    pending ??= mint().then((token) => {
+      value = token;
+      console.log(
+        [
+          `Created ${label}. Store it and pass it next time as ${envKey}:`,
+          `  ${envKey}=${token}`,
+        ].join("\n")
+      );
+
+      return token;
+    });
+
+    return pending;
+  };
+
+  return {
+    /** Mint it now, unless it was passed in or already minted. */
+    ensure: async (): Promise<void> => {
+      await source();
+    },
+    /** What to print for it in settings: the value, or where to find it. */
+    display: () =>
+      supplied === undefined
+        ? (value ?? `<the ${envKey} printed when it was created>`)
+        : `<the ${envKey} you passed>`,
+    source,
+    supplied,
+  };
+};
+
+const sendToken = lazyToken(
+  "LOGS_PIPELINES_SEND_TOKEN",
+  "a send-only Pipelines token for the worker Logpush job",
+  () => createPipelinesSendToken(client, `${name} logs sender`)
+);
+
+/** A WordPress install's own send token, minted once and named for it. */
+const siteSendToken = async (site: string): Promise<string> => {
+  const tokenName = `${name} logs sender: ${site}`;
+
+  if (await hasTokenNamed(client, tokenName)) {
+    return `<the token "${tokenName}" printed when it was created; to rotate it, delete it and run again>`;
+  }
+
+  const token = await createPipelinesSendToken(client, tokenName);
+  console.log(`Created ${tokenName}. It is shown only now.`);
+
+  return token;
+};
+
+const catalogWriteToken = lazyToken(
+  "LOGS_CATALOG_WRITE_TOKEN",
+  "a catalog write token for the sinks",
+  () => createCatalogWriteToken(client, `${name} logs catalog writer`, bucket)
+);
+
+const readToken = lazyToken(
+  "LOGS_READ_TOKEN",
+  "a read token for Basin SQL and the catalog",
+  () => createCatalogReadToken(client, `${name} logs reader`, bucket)
+);
+
 console.log(`R2 bucket ${bucket}: ${await ensureBucket(client, bucket)}`);
 
-// A bucket write token is minted only when a job or sink is actually created,
-// and at most once a run: a run that finds everything in place leaves the
-// account's tokens alone. It is printed as soon as it exists, because its
-// secret is never shown again.
+let catalogEnabled = false;
+
+await attempt(`R2 Data Catalog on ${bucket}`, async () => {
+  const state = await ensureCatalog(client, bucket);
+  catalogEnabled = state === "enabled";
+
+  return state;
+});
+
+const ensureTable = async (
+  label: string,
+  build: typeof workerEventsSpec
+): Promise<LogTableResult | undefined> => {
+  let result: LogTableResult | undefined;
+
+  await attempt(label, async () => {
+    result = await ensureLogTable(
+      client,
+      build({ bucket, catalogToken: catalogWriteToken.source, namespace })
+    );
+
+    return result.created.length > 0
+      ? `created ${result.created.join(", ")}`
+      : "exists";
+  });
+
+  return result;
+};
+
+const workerTable = await ensureTable(
+  `Table ${namespace}.worker_events_v1`,
+  workerEventsSpec
+);
+
+// A bucket write pair, for the jobs that keep files, is minted only when one
+// of them is actually created, and at most once a run.
 let minted: Promise<S3Credentials> | undefined;
 
 const mintCredentials = async (): Promise<S3Credentials> => {
@@ -121,50 +276,66 @@ const mintCredentials = async (): Promise<S3Credentials> => {
   return pair;
 };
 
+const r2Key = env("LOGS_R2_ACCESS_KEY_ID");
+const r2Secret = env("LOGS_R2_SECRET_ACCESS_KEY");
+
 const credentials: S3CredentialsSource =
-  process.env.LOGS_R2_ACCESS_KEY_ID && process.env.LOGS_R2_SECRET_ACCESS_KEY
-    ? {
-        accessKeyId: process.env.LOGS_R2_ACCESS_KEY_ID,
-        secretAccessKey: process.env.LOGS_R2_SECRET_ACCESS_KEY,
-      }
+  r2Key && r2Secret
+    ? { accessKeyId: r2Key, secretAccessKey: r2Secret }
     : () => {
         minted ??= mintCredentials();
 
         return minted;
       };
 
-const accountDatasets = values["no-account-logs"]
-  ? ["workers_trace_events"]
-  : ["workers_trace_events", "audit_logs_v2", "access_requests"];
-
 const scripts = values.script ?? [];
+const jobs: LogpushJobSpec[] = [];
 
-const jobs: LogpushJobSpec[] = accountDatasets.map((dataset) => {
+if (workerTable?.endpoint) {
+  // Named for the table, so it never collides with ADR 0016's
+  // `<name>-workers-trace-events` job, which wrote files.
   const job: LogpushJobSpec = {
-    bucket,
-    credentials,
-    dataset,
-    name: `${name}-${dataset.replaceAll("_", "-")}`,
-    prefix: `logpush/${dataset}`,
+    dataset: "workers_trace_events",
+    name: `${name}-worker-events-v1`,
     scope: { account: true },
+    to: {
+      endpoint: workerTable.endpoint,
+      fields: TRACE_EVENT_SCHEMA.fields.map((field) => field.name),
+      token: sendToken.source,
+    },
   };
 
-  if (dataset === "workers_trace_events" && scripts.length > 0) {
+  if (scripts.length > 0) {
     job.filter = scriptFilter(scripts);
   }
 
-  return job;
-});
+  jobs.push(job);
+} else if (workerTable) {
+  failures.push(
+    `Logpush ${name}-worker-events-v1: the API returned no endpoint for stream ${workerTable.streamId}`
+  );
+}
+
+const fileDatasets = values["no-account-logs"]
+  ? []
+  : ["audit_logs_v2", "access_requests"];
+
+for (const dataset of fileDatasets) {
+  jobs.push({
+    dataset,
+    name: `${name}-${dataset.replaceAll("_", "-")}`,
+    scope: { account: true },
+    to: { bucket, credentials, prefix: `logpush/${dataset}` },
+  });
+}
 
 for (const zoneId of values.zone ?? []) {
   for (const dataset of ["http_requests", "firewall_events"]) {
     jobs.push({
-      bucket,
-      credentials,
       dataset,
       name: `${name}-${dataset.replaceAll("_", "-")}`,
-      prefix: `logpush/${dataset}/zone=${zoneId}`,
       scope: { zoneId },
+      to: { bucket, credentials, prefix: `logpush/${dataset}/zone=${zoneId}` },
     });
   }
 }
@@ -174,31 +345,73 @@ for (const job of jobs) {
   await attempt(`Logpush ${job.name}`, () => ensureLogpushJob(client, job));
 }
 
-if (values.wordpress) {
-  await attempt("Basin stream for WordPress", async () => {
-    const stream = await ensureWordPressStream(client, {
-      bucket,
-      credentials,
-      name: `${name.replaceAll("-", "_")}_wordpress`,
-      path: "events/wordpress",
-    });
+if (values.wordpress || wordpressSites.length > 0) {
+  const wordpressTable = await ensureTable(
+    `Table ${namespace}.wordpress_events_v1`,
+    wordpressEventsSpec
+  );
 
-    const sendToken =
-      process.env.LOGS_PIPELINES_SEND_TOKEN ??
-      (await createPipelinesSendToken(client, `${name} WordPress log sender`));
+  if (wordpressTable) {
+    const endpoint =
+      wordpressTable.endpoint ??
+      `<HTTP endpoint of stream ${wordpressTable.streamId}>`;
 
-    console.log(
-      [
-        "Set these in the WordPress install's wp-config (see",
-        "wordpress-shared/patronage-logging/README.md):",
-        `  PATRONAGE_LOGGING_ENDPOINT=${stream.endpoint ?? `<HTTP endpoint of stream ${stream.streamId}>`}`,
-        `  PATRONAGE_LOGGING_TOKEN=${process.env.LOGS_PIPELINES_SEND_TOKEN ? "<the token you passed>" : sendToken}`,
-      ].join("\n")
-    );
+    if (wordpressSites.length === 0) {
+      console.log(
+        [
+          "",
+          `WordPress stream endpoint: ${endpoint}`,
+          "Pass --wordpress-site <host> for each install to mint its send token.",
+        ].join("\n")
+      );
+    }
+
+    for (const site of wordpressSites) {
+      // oxlint-disable-next-line no-await-in-loop -- one site at a time, so each site's settings print together.
+      await attempt(`Send token for ${site}`, async () => {
+        const token = await siteSendToken(site);
+
+        console.log(
+          [
+            "",
+            `Set these in ${site}'s wp-config (see`,
+            "wordpress-shared/patronage-logging/README.md):",
+            `  PATRONAGE_LOGGING_ENDPOINT=${endpoint}`,
+            `  PATRONAGE_LOGGING_TOKEN=${token}`,
+            `  PATRONAGE_LOGGING_SITE=${site}`,
+          ].join("\n")
+        );
+
+        return "ready";
+      });
+    }
+  }
+}
+
+// Readers need the read token. It is created with the catalog, or on
+// request; a later run points at the stored one instead of minting more.
+if (
+  readToken.supplied === undefined &&
+  (catalogEnabled || values["read-token"])
+) {
+  await attempt("Read token", async () => {
+    await readToken.ensure();
 
     return "ready";
   });
 }
+
+console.log(
+  [
+    "",
+    "Settings for the MCP gateway's logs connector, and anything else that",
+    "queries this catalog with Basin SQL:",
+    `  LOGS_CATALOG_ACCOUNT_ID=${accountId}`,
+    `  LOGS_CATALOG_BUCKET=${bucket}`,
+    `  LOGS_CATALOG_NAMESPACE=${namespace}`,
+    `  LOGS_READ_TOKEN=${readToken.display()}`,
+  ].join("\n")
+);
 
 if (failures.length > 0) {
   console.error(`\n${failures.length} step(s) skipped:`);

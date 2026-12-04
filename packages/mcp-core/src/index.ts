@@ -116,14 +116,17 @@ export {
   UpstreamRequestError,
   assertSafeApiUrl,
   createUpstreamTelemetry,
+  markLastUpstreamFailed,
   numericHeader,
   readBoundedBody,
+  recordConnectorRequest,
   upstreamAuthHeaders,
   upstreamFetch,
   upstreamFetchBytes,
 } from "./upstream";
 
 export type {
+  ConnectorRequestRecord,
   JsonObject,
   JsonValue,
   UpstreamAuth,

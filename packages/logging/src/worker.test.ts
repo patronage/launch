@@ -68,6 +68,70 @@ describe(withRequestLog, () => {
     });
   });
 
+  it("records who signed in, from the identify hook", async () => {
+    const lines: unknown[] = [];
+    vi.spyOn(console, "info").mockImplementation((...args: unknown[]) => {
+      lines.push(...args);
+    });
+    vi.spyOn(console, "log").mockImplementation((...args: unknown[]) => {
+      lines.push(...args);
+    });
+
+    const entry = withRequestLog(
+      { fetch: () => new Response("ok") },
+      {
+        identify: () =>
+          Promise.resolve({
+            actor: "abc123abc123abc1",
+            method: "access",
+            outcome: "allowed",
+          }),
+        service: "demo-cms",
+      }
+    );
+
+    await entry.fetch(new Request("https://example.org/admin"), {}, ctx);
+
+    expect(lines).toContainEqual(
+      expect.objectContaining({
+        authentication: {
+          actor: "abc123abc123abc1",
+          method: "access",
+          outcome: "allowed",
+        },
+      })
+    );
+  });
+
+  it("serves the request and leaves authentication out when identify fails", async () => {
+    const lines: unknown[] = [];
+    vi.spyOn(console, "info").mockImplementation((...args: unknown[]) => {
+      lines.push(...args);
+    });
+    vi.spyOn(console, "log").mockImplementation((...args: unknown[]) => {
+      lines.push(...args);
+    });
+
+    const entry = withRequestLog(
+      { fetch: () => new Response("ok") },
+      {
+        identify: () => Promise.reject(new Error("keys unreachable")),
+        service: "demo-cms",
+      }
+    );
+
+    const response = await entry.fetch(
+      new Request("https://example.org/admin"),
+      {},
+      ctx
+    );
+
+    expect(response.status).toBe(200);
+    expect(lines).not.toContainEqual(
+      expect.objectContaining({ authentication: expect.anything() })
+    );
+  });
+
   it("skips build assets", async () => {
     const loggedEvents = captureConsole();
 
