@@ -3,7 +3,7 @@ title: Signing in with WorkOS
 description: What a site needs to sign its MCP users in with WorkOS AuthKit instead of Cloudflare Access.
 ---
 
-Launch's [MCP server](/references/mcp) signs people in with Cloudflare Access, and that is the only provider it ships. This page tracks what a site would need if its team cannot use Access, for example because the people using it are not in the site owner's Zero Trust organization. Patronage has run this setup on a client deployment of the earlier MCP template, so the steps below come from that.
+Launch's [MCP server](/references/mcp) signs people in with Cloudflare Access, the only provider it ships. This page covers what a site needs if its team cannot use Access, such as when users are outside the site owner's Zero Trust organization. These steps come from Patronage running this setup on a deployment of the earlier MCP template.
 
 The CMS stays behind Access either way. WorkOS replaces only the sign-in between the MCP client and the MCP Worker.
 
