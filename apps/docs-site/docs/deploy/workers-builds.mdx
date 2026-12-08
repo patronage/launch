@@ -16,7 +16,7 @@ description: How each app builds and deploys on push with Cloudflare Workers Bui
 
 `SKIP_DEPENDENCY_INSTALL` is set because an app folder has no lockfile of its own; the build command installs from the workspace root instead. It runs less than the full `pnpm verify`, which also runs the WordPress installs' PHP checks, because the build image has no PHP. Run `pnpm verify` yourself before opening a pull request.
 
-The Payload app builds production only by default. A Payload Preview never binds the production database or media bucket. To turn Previews on, set `WORKER_PREVIEWS=true` and put every Preview hostname behind Access. On D1, also set `PAYLOAD_PREVIEW_D1_ID`, `PAYLOAD_PREVIEW_D1_NAME` and `PAYLOAD_PREVIEW_R2_BUCKET`. On Postgres (`PAYLOAD_DB=postgres`), set `PAYLOAD_PREVIEW_HYPERDRIVE_ID` and `PAYLOAD_PREVIEW_R2_BUCKET` instead. A Preview build without its own database and bucket fails instead of falling back to production. Payload is served only on its custom domain once `WORKER_DOMAIN` is set, because its Access application covers that hostname.
+The Payload app builds production only by default. To turn Previews on, set `WORKER_PREVIEWS=true` and put every Preview hostname behind Access. On D1, also set `PAYLOAD_PREVIEW_D1_ID`, `PAYLOAD_PREVIEW_D1_NAME` and `PAYLOAD_PREVIEW_R2_BUCKET`. On Postgres (`PAYLOAD_DB=postgres`), set `PAYLOAD_PREVIEW_HYPERDRIVE_ID` and `PAYLOAD_PREVIEW_R2_BUCKET`, and add `PREVIEW_DATABASE_URL` as a secret on the Builds configuration by hand, because `builds:configure` does not copy it. A Preview build fails when those variables are missing. On Postgres it also fails when `PAYLOAD_PREVIEW_HYPERDRIVE_ID` is the production `HYPERDRIVE_ID`. The config does not compare the preview D1 id, D1 name or R2 bucket name with production. Payload is served only on its custom domain once `WORKER_DOMAIN` is set, because its Access application covers that hostname.
 
 ## Connect an app
 
@@ -51,6 +51,6 @@ The Builds commands take the script tag, not the Worker name. A Builds deploy sh
 
 Preview URLs are public by default. Put them behind Cloudflare Access along with the CMS.
 
-A Preview runs whatever a branch contains, so treat its secrets as reachable by anyone who can push a branch. Give Previews Base their own values where the CMS allows it, rather than production's: a separate Access service token, added to the CMS's Access policy, and a preview-only WordPress user, so either can be revoked without touching production. Export those before running `pnpm run secrets --preview-base` in `apps/payload`, `apps/web-wordpress` or `apps/emdash`.
+A Preview runs whatever a branch contains, so treat its secrets as reachable by anyone who can push a branch. Give Previews Base their own values rather than production's. For the WordPress front end, that is a separate Access service token, added to the CMS's Access policy, and a preview-only WordPress user, so either can be revoked without touching production. Export those and run `pnpm run secrets --preview-base` in `apps/web-wordpress`. Payload's Preview needs its own `PAYLOAD_SECRET`; export it and run the same command in `apps/payload`. EmDash has no Worker Previews.
 
 The full write-up, including what the first run taught, is in [Workers Builds and preview URLs](/research/workers-builds).
