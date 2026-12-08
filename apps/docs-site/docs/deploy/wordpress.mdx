@@ -41,7 +41,7 @@ pnpm run deploy staging
 pnpm run deploy production
 ```
 
-On Cloudways, the hook installs one push at a time, and skips a push that a newer one has already replaced. It deletes files against the last commit it installed in full, so a refused push doesn't leave old files behind on the next one. If an install fails, the hook restores the files it had replaced. A killed install can leave the webroot mixed until the next push recovers it, and that push recovers it before installing anything. No `.env` file, in any folder or variant, is ever deployed, apart from example files such as a plugin's `.env.example`.
+On Cloudways, the hook installs one push at a time, and skips a push that a newer one has already replaced. It deletes files against the last commit it installed in full, so a refused push doesn't leave old files behind on the next one. If an install fails, the hook restores the files it had replaced. If that restore fails, the webroot stays mixed. A killed install can leave it mixed as well. The next push retries that recovery before installing anything, and stops if the webroot still cannot be put back. No `.env` file, in any folder or variant, is ever deployed, apart from example files such as a plugin's `.env.example`.
 
 ## Pull the database and uploads
 
