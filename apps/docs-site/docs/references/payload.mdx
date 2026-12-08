@@ -26,7 +26,7 @@ After changing a collection or field, `pnpm --filter @launch/payload migrate:cre
 
 ### Moving from D1
 
-`pnpm --filter @launch/payload run hyperdrive:configure` creates the Hyperdrive configuration (or finds it) and prints its id. `pnpm --filter @launch/payload d1:copy --target <postgres-url>` copies the D1 database into a freshly migrated Postgres with the same ids, reading D1 only, in one transaction that commits only when every table's row count matches. Sessions, document locks and the key-value cache aren't copied, so editors sign in again. Then add `PAYLOAD_DB=postgres` and `HYPERDRIVE_ID` to the Worker's Workers Builds configuration (see [Workers Builds](/deploy/workers-builds)) and rebuild production. D1 stays untouched, so setting `PAYLOAD_DB` back to `d1` and rebuilding rolls back. The app's README has the step-by-step switch.
+`pnpm --filter @launch/payload run hyperdrive:configure` creates the Hyperdrive configuration (or finds it) and prints its id. `pnpm --filter @launch/payload d1:copy --target <postgres-url>` copies the D1 database into a freshly migrated Postgres with the same ids, reading D1 only, in one transaction that commits only when every table's row count matches. Sessions, document locks and the key-value cache aren't copied, so editors sign in again. Then `PAYLOAD_DB=postgres` and `HYPERDRIVE_ID` are added to the Worker's existing Workers Builds configuration (see [Workers Builds](/deploy/workers-builds)) and production is rebuilt. D1 is left as it was, so setting `PAYLOAD_DB` back to `d1` and rebuilding goes back. The app's README has the step-by-step switch.
 
 ## Pull content from PlanetScale
 

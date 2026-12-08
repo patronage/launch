@@ -56,7 +56,7 @@ Column names are the contract readers depend on. A stream's schema can't change 
 | `message`, `file` | string | `log.line` rows only |
 | `raw` | string | the action or line as sent |
 
-This query counts a day's slow pages by path, reading `durationMs` from `raw`:
+A query such as this one counts a day's slow pages by path, reading `durationMs` from `raw`:
 
 ```sql
 SELECT path, count(*) AS slow
@@ -86,7 +86,7 @@ The data cache fails quietly: vinext treats a failed KV read as a miss and drops
 
 That line goes wherever the Worker's console output goes. To keep it, build the Worker with `WORKER_LOGPUSH=true`, which turns on Logpush in its `cloudflare.config.ts`, and give the account a `workers_trace_events` job that posts to the worker stream. Each event arrives as a string inside the trace record's `Logs` array. The pipeline unnests `Logs`, which Basin SQL can't do at query time, keeps the lines that parse as a wide event, and copies a few fields into columns.
 
-The Worker needs no binding, token or extra request, so logging costs nothing at request time.
+No binding, token or extra request is involved in the Worker, so the logging costs a Worker nothing at request time.
 
 ## Scanner paths get a 404 before the app runs
 
