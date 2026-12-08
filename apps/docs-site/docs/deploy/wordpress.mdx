@@ -41,7 +41,7 @@ pnpm run deploy staging
 pnpm run deploy production
 ```
 
-On Cloudways, the hook installs one push at a time, and skips a push that a newer one has already replaced. It deletes files against the last commit it installed in full, so a refused push doesn't leave old files behind on the next one. No `.env` file, in any folder or variant, is ever deployed, apart from example files such as a plugin's `.env.example`.
+On Cloudways, the hook installs one push at a time, and skips a push that a newer one has already replaced. It deletes files against the last commit it installed in full, so a refused push doesn't leave old files behind on the next one. If an install fails or is killed, the hook restores the files it had replaced, and the next push finishes that rollback before it installs anything. No `.env` file, in any folder or variant, is ever deployed, apart from example files such as a plugin's `.env.example`.
 
 ## Pull the database and uploads
 

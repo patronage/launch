@@ -3,7 +3,7 @@ title: Workers Builds
 description: How each app builds and deploys on push with Cloudflare Workers Builds, with Preview URLs for apps that enable them.
 ---
 
-Each deployable app is connected to Cloudflare Workers Builds on its own, so a push to `main` deploys production and a push to any other branch deploys a Worker Preview named after the branch.
+`apps/docs-site`, `apps/payload` and `apps/web-wordpress` each connect to Cloudflare Workers Builds with `pnpm run builds:configure`. A push to `main` deploys production. Where that app enables Previews, a push to any other branch deploys a Worker Preview named after the branch. EmDash and the MCP gateway deploy with `pnpm run deploy` and have no `builds:configure` script.
 
 | Setting | Value |
 | --- | --- |
@@ -16,11 +16,11 @@ Each deployable app is connected to Cloudflare Workers Builds on its own, so a p
 
 `SKIP_DEPENDENCY_INSTALL` is set because an app folder has no lockfile of its own; the build command installs from the workspace root instead. It runs less than the full `pnpm verify`, which also runs the WordPress installs' PHP checks, because the build image has no PHP. Run `pnpm verify` yourself before opening a pull request.
 
-The Payload app builds production only by default. A Payload Preview never binds the production database or media bucket: to turn Previews on, create a separate D1 database and R2 bucket, set `WORKER_PREVIEWS=true` with `PAYLOAD_PREVIEW_D1_ID`, `PAYLOAD_PREVIEW_D1_NAME` and `PAYLOAD_PREVIEW_R2_BUCKET`, and put every Preview hostname behind Access. A Preview build without them fails instead of falling back to production. Payload is served only on its custom domain once `WORKER_DOMAIN` is set, because its Access application covers that hostname.
+The Payload app builds production only by default. A Payload Preview never binds the production database or media bucket. To turn Previews on, set `WORKER_PREVIEWS=true` and put every Preview hostname behind Access. On D1, also set `PAYLOAD_PREVIEW_D1_ID`, `PAYLOAD_PREVIEW_D1_NAME` and `PAYLOAD_PREVIEW_R2_BUCKET`. On Postgres (`PAYLOAD_DB=postgres`), set `PAYLOAD_PREVIEW_HYPERDRIVE_ID` and `PAYLOAD_PREVIEW_R2_BUCKET` instead. A Preview build without its own database and bucket fails instead of falling back to production. Payload is served only on its custom domain once `WORKER_DOMAIN` is set, because its Access application covers that hostname.
 
 ## Connect an app
 
-Each app's `pnpm run builds:configure` creates this configuration through the Workers Builds API. Every call goes through `cf`, so your own `cf auth login` is enough; it needs no API token. It reads the Worker name from `cloudflare.config.ts` and the Node and pnpm versions from the repo, so the only inputs are ids.
+`pnpm run builds:configure` in `apps/docs-site`, `apps/payload` and `apps/web-wordpress` creates this configuration through the Workers Builds API. Every call goes through `cf`, so your own `cf auth login` is enough; it needs no API token. It reads the Worker name from `cloudflare.config.ts` and the Node and pnpm versions from the repo, so the only inputs are ids.
 
 1. Once for the repo, install the Cloudflare GitHub app on it from the dashboard. This is the only dashboard step.
 2. Deploy once from your machine, so the Worker exists: `pnpm run deploy`.
@@ -51,6 +51,6 @@ The Builds commands take the script tag, not the Worker name. A Builds deploy sh
 
 Preview URLs are public by default. Put them behind Cloudflare Access along with the CMS.
 
-A Preview runs whatever a branch contains, so treat its secrets as reachable by anyone who can push a branch. Give Previews Base their own values where the CMS allows it, rather than production's: a separate Access service token, added to the CMS's Access policy, and a preview-only WordPress user, so either can be revoked without touching production. Export those before running `pnpm run secrets --preview-base`.
+A Preview runs whatever a branch contains, so treat its secrets as reachable by anyone who can push a branch. Give Previews Base their own values where the CMS allows it, rather than production's: a separate Access service token, added to the CMS's Access policy, and a preview-only WordPress user, so either can be revoked without touching production. Export those before running `pnpm run secrets --preview-base` in `apps/payload`, `apps/web-wordpress` or `apps/emdash`.
 
 The full write-up, including what the first run taught, is in [Workers Builds and preview URLs](/research/workers-builds).
