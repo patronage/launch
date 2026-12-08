@@ -13,7 +13,7 @@ Every front-end, the MCP server and this site are each their own Cloudflare Work
 4. **`pnpm run deploy`** uploads that output with `cf deploy --prebuilt`, which creates the Worker on its first run and provisions any binding resources, such as a KV namespace, that do not exist yet. `pnpm run deploy --preview` runs `cf previews deploy --prebuilt` instead, which names a Worker Preview after the Git branch.
 5. **Workers Builds** runs those commands on every push. See [Workers Builds](/deploy/workers-builds).
 
-The steps are shared in `packages/worker-scripts`. Each app's `scripts/deploy.mjs`, `scripts/secrets.mjs` and `scripts/workers-builds.mjs` only says what differs, such as its build variables or whether it has Previews. A Worker without Previews, such as the MCP gateway, refuses `--preview` rather than deploying production.
+The steps are shared in `packages/worker-scripts` (`src/deploy.ts`, `src/secrets.ts`, `src/workers-builds.ts`). An app keeps a thin script for each step it uses, and that script only says what differs, such as its build variables or whether it has Previews. Every Worker has `scripts/deploy.mjs`. `scripts/secrets.mjs` is in `apps/payload`, `apps/web-wordpress` and `apps/emdash`; the docs site declares no secrets, and the MCP gateway sends its secrets from `apps/mcp/scripts/deploy.mjs` rather than a separate secrets script. `scripts/workers-builds.mjs` is in `apps/docs-site`, `apps/payload` and `apps/web-wordpress`. A Worker without Previews, such as the MCP gateway, refuses `--preview` rather than deploying production.
 
 ```bash
 pnpm --filter web-wordpress run deploy             # production
