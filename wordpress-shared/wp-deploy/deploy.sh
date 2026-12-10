@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# wp-deploy 2.8.1 (patronage/launch: wordpress-shared/wp-deploy/deploy.sh)
-# Version: 2.8.1
+# wp-deploy 2.10.0 (patronage/launch: wordpress-shared/wp-deploy/deploy.sh)
+# Version: 2.10.0
 # Deploy WordPress by pushing a packaged commit to the host's Git remote.
 # Sites vendor this file unchanged, or install it with Composer as
 # patronage/launch-wp-deploy and run it through _build/ shims. Put site settings in _build/deploy.env.
@@ -44,9 +44,10 @@
 # _build/deploy.env.sample documents every setting.
 #
 # Layout: the WordPress folder is DEPLOY_WORDPRESS_DIR (default: the folder above
-# _build/). When it is a subfolder of the Git repo, WP Engine and Kinsta receive
-# a commit holding only that folder, and the Cloudways hook extracts only that
-# folder. When it is the repo root, the whole packaged tree is pushed.
+# _build/). When it is a subfolder of the Git repo, the deploy commit holds only
+# that folder: WP Engine and Kinsta receive it split to the folder's root, and
+# Cloudways receives it at its path, which the hook extracts. When it is the repo
+# root, the whole packaged tree is pushed.
 #
 # Hosts: Cloudways installs pushes with the repo's post-receive hook, which
 # reads deploy-hook.env (both written by install-hook). Kinsta installs them with
@@ -59,7 +60,7 @@
 
 set -euo pipefail
 
-WP_DEPLOY_VERSION="2.8.1"
+WP_DEPLOY_VERSION="2.10.0"
 
 # The kit's own folder, and the site's _build/ folder with its settings. They
 # are the same folder when the site copies or symlinks the kit. When Composer
@@ -506,12 +507,24 @@ package() {
 
   DEPLOY_TREE="$(git write-tree)"
   unset GIT_INDEX_FILE
+  [ -z "$WP_PREFIX" ] || only_wordpress_folder
   # No source parent: it would push every past version of the repo, old secrets included.
   DEPLOY_COMMIT="$(git commit-tree "$DEPLOY_TREE" -m "Deploy $(git rev-parse --short "$head") to $TARGET_NAME" \
     -m "Source: $head
 $WP_DEPLOY_TRAILER $WP_DEPLOY_VERSION")"
   log "Deploy commit $DEPLOY_COMMIT (source $head, $(git ls-tree -r --name-only "$DEPLOY_TREE" -- . | wc -l | tr -d ' ') files)"
   split_deploy_commit
+}
+
+# Cut DEPLOY_TREE down to the WordPress folder at its path. Files outside it,
+# such as another app in a monorepo or an auth.json at the repo root, are never
+# installed, and must not reach the host's Git repo either.
+only_wordpress_folder() {
+  local index="$TMP_DIR/folder-index"
+  GIT_INDEX_FILE="$index" git read-tree --prefix="$WP_PREFIX/" "$DEPLOY_TREE:$WP_PREFIX" ||
+    die "could not read $WP_PREFIX/ of the payload (is the payload empty?)"
+  DEPLOY_TREE="$(GIT_INDEX_FILE="$index" git write-tree)"
+  rm -f "$index"
 }
 
 # Sets PUSH_REF: the deploy commit, or on WP Engine and Kinsta a commit holding
@@ -752,8 +765,9 @@ remove_stale_files() {
   # head reads the file first so nothing upstream gets SIGPIPE under pipefail.
   head -n 20 "$TMP_DIR/verify.stale" | sed 's/^/    /'
   # With PRUNE_LOCK_REV set (prune on Cloudways), take the post-receive hook's
-  # deploy lock in the server's Git folder and remove nothing (exit 3) unless the
-  # branch is still that commit, so a deploy can't run between check and delete.
+  # deploy lock in the server's Git folder and remove nothing unless the branch
+  # is still that commit (exit 3), so a deploy can't run between check and
+  # delete, and the hook installed it in full with no install half done (exit 5).
   remote_bash_input '
     cd "$1" || exit 1
     if [ -n "$4" ]; then
@@ -776,6 +790,9 @@ remove_stale_files() {
         trap "rm -f \"$2/deploy.lock.d/pid\"; rmdir \"$2/deploy.lock.d\" 2>/dev/null" EXIT
       fi
       [ "$(git --git-dir="$2" rev-parse -q --verify "refs/heads/$3")" = "$4" ] || exit 3
+      # The hook installed that commit in full, and no install is half done.
+      [ "$(tr -d "[:space:]" <"$2/deploy-installed-rev" 2>/dev/null)" = "$4" ] || exit 5
+      [ ! -s "$2/deploy-attempted-revs" ] || exit 5
     fi
     keep() {
       case "$1" in
@@ -801,6 +818,7 @@ remove_stale_files() {
     0) ;;
     3) die "$TARGET_NAME's $REMOTE_BRANCH_NAME changed before the files were removed. Nothing was removed; run prune again." ;;
     4) die "another deploy held the server's deploy lock for 10 minutes. Nothing was removed." ;;
+    5) die "the server's hook did not install $PRUNE_LOCK_REV in full. Nothing was removed; deploy again, then run prune." ;;
     *) die "removing deleted files on the server failed" ;;
   esac
 }
@@ -841,6 +859,31 @@ installed_server_ref() {
     log "WARNING: the last commit installed in full, $installed, is not in this repo; checking against the server's branch $1" >&2
     printf '%s' "$1"
   fi
+}
+
+# On Cloudways, "<last commit installed in full>\t<partial>": what the hook
+# recorded in deploy-installed-rev (empty before the first full install), and
+# "partial" when deploy-attempted-revs notes an install that stopped partway.
+cloudways_install_state() {
+  remote_bash '
+    printf "%s\t" "$(tr -d "[:space:]" <"$1/deploy-installed-rev" 2>/dev/null)"
+    if [ -s "$1/deploy-attempted-revs" ]; then echo partial; else echo clean; fi' "$REMOTE_GIT_DIR"
+}
+
+# Stop unless the Cloudways hook installed $1, the server's branch, in full.
+# The hook can't refuse a push, so after a failed install the branch names a
+# commit the webroot doesn't have, and the files that commit dropped may still
+# be in use.
+require_cloudways_installed() {
+  local state installed
+  state="$(cloudways_install_state)" || die "could not reach $SSH_HOST"
+  installed="${state%%$'\t'*}"
+  [ -n "$installed" ] ||
+    die "the server's hook has no record of a full install (deploy-installed-rev). Deploy once with the current hook, then run $1 again."
+  [ "$installed" = "$2" ] ||
+    die "$TARGET_NAME's $REMOTE_BRANCH_NAME is $2, but the last commit the hook installed in full is $installed: the last push did not install. Fix the failure and deploy again, then run $1."
+  [ "${state#*$'\t'}" != partial ] ||
+    die "an install on $TARGET_NAME stopped partway and has not been rolled back. Deploy again, then run $1."
 }
 
 # Kinsta's hook is the host's `checkout -f` and reports nothing, so success is
@@ -1096,7 +1139,7 @@ deploy_source() {
 # Read-only: compare the server's webroot with the repo.
 audit_server() {
   local server_rev want have excluded orphans managed_entries tracked_entries plugin_status never_tracked inventory inactive drift=""
-  local plugin_entries plugin_versions unmanaged no_plugin_file env_files marked excluded_orphans source_rev
+  local plugin_entries plugin_versions unmanaged no_plugin_file env_files marked excluded_orphans source_rev install_state installed_rev
   echo "wp-deploy $WP_DEPLOY_VERSION"
   log "Audit of $TARGET_NAME ($SSH_HOST:$REMOTE_WEBROOT). Read-only."
   remote_bash 'cd "$1"' "$REMOTE_WEBROOT" || die "could not reach $SSH_HOST:$REMOTE_WEBROOT"
@@ -1123,6 +1166,16 @@ audit_server() {
         echo "Hook: matches $(basename "$HOOK_FILE") and $HOOK_CONFIG_NAME"
       else
         echo "Hook: DIFFERS from $(basename "$HOOK_FILE") or $HOOK_CONFIG_NAME (server $have, repo $want). Install with: bash _build/deploy.sh install-hook $TARGET_NAME"
+      fi
+      if install_state="$(cloudways_install_state 2>/dev/null)"; then
+        installed_rev="${install_state%%$'\t'*}"
+        echo "Last full install: ${installed_rev:-none recorded}"
+        if [ -n "$server_rev" ] && [ -n "$installed_rev" ] && [ "$installed_rev" != "$server_rev" ]; then
+          echo "WARNING: the server's $REMOTE_BRANCH_NAME is $server_rev, but the hook last installed $installed_rev in full: the last push did not install. The lists below compare against the branch; deploy again before prune."
+        fi
+        if [ "${install_state#*$'\t'}" = partial ]; then
+          echo "WARNING: an install stopped partway and has not been rolled back; the next deploy rolls it back first."
+        fi
       fi
       ;;
     kinsta)
@@ -1378,6 +1431,7 @@ prune_server() {
   fetch_remote_rev "$server_rev"
   git cat-file -e "$server_rev^{commit}" 2>/dev/null || die "could not fetch the server's deploy commit $server_rev"
   echo "Server $REMOTE_BRANCH_NAME: $server_rev"
+  [ "$PLATFORM" != cloudways ] || require_cloudways_installed prune "$server_rev"
   deployed_paths "$server_rev" >"$TMP_DIR/prune.deployed"
   server_orphans files >"$TMP_DIR/prune.orphans"
   prune_classify

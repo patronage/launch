@@ -1,0 +1,37 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`workerEventsSql > matches the full statement 1`] = `
+"INSERT INTO s_sink
+WITH entries AS (
+  SELECT
+    "ScriptName" AS script,
+    json_get_str("ScriptVersion", 'Id') AS script_version,
+    "Outcome" AS outcome,
+    unnest("Logs") AS entry
+  FROM s_stream
+), lines AS (
+  SELECT
+    script,
+    script_version,
+    outcome,
+    json_get_str(entry, 'Message', 0) AS line
+  FROM entries
+)
+SELECT
+  to_timestamp(json_get_str(line, 'timestamp')) AS ts,
+  script,
+  script_version,
+  outcome,
+  NULLIF(json_get_str(line, 'service'), '') AS service,
+  NULLIF(json_get_str(line, 'environment'), '') AS environment,
+  NULLIF(json_get_str(line, 'level'), '') AS level,
+  CASE WHEN json_contains(line, 'status') THEN CAST(json_get_int(line, 'status') AS INT) END AS status,
+  NULLIF(json_get_str(line, 'path'), '') AS path,
+  NULLIF(json_get_str(line, 'mcp', 'tool'), '') AS mcp_tool,
+  NULLIF(json_get_str(line, 'mcp', 'outcome'), '') AS mcp_outcome,
+  NULLIF(json_get_str(line, 'authentication', 'outcome'), '') AS auth_outcome,
+  line AS raw
+FROM lines
+WHERE json_contains(line, 'timestamp')
+  AND json_contains(line, 'method')"
+`;

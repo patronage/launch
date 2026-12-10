@@ -3,7 +3,7 @@ title: MCP server
 description: One MCP server per site that the team installs once, signs in to with Cloudflare Access, and that changes content as the signed-in person, with an approval step for sites that need one.
 ---
 
-The gateway is built as three packages, `@patronage/mcp-core`, `@patronage/mcp-wordpress` and `@patronage/mcp-payload`, deployed by `apps/mcp`. They're published to npm under `@patronage`, with `@patronage/access`, so another site installs them rather than copying the code. Tool packs are still to come. The design is in [ADR 0014](https://github.com/patronage/launch/blob/main/docs/adr/0014-mcp-gateway-worker.md).
+The gateway is built as five packages, `@patronage/mcp-core`, `@patronage/mcp-wordpress`, `@patronage/mcp-payload`, `@patronage/mcp-emdash` and `@patronage/mcp-logs`, deployed by `apps/mcp`. They're published to npm under `@patronage`, with `@patronage/access`, so another site installs them rather than copying the code. Tool packs are still to come. The design is in [ADR 0014](https://github.com/patronage/launch/blob/main/docs/adr/0014-mcp-gateway-worker.md).
 
 ## What a site's team gets
 
@@ -19,7 +19,9 @@ The gateway is built as three packages, `@patronage/mcp-core`, `@patronage/mcp-w
 | `packages/mcp-core` | Built. The gateway Worker: sign-in, the code-mode runtime, tool catalog, write approval, logging and the connector contract. It names no CMS |
 | `packages/mcp-wordpress` | Built. The `wp` connector: WPGraphQL and REST reads, post updates (core fields, ACF fields and registered post meta) and Redirection rules |
 | `packages/mcp-payload` | Built. The `payload` connector: reads through Payload's own MCP endpoint (`@payloadcms/plugin-mcp`). Edits and new documents are saved as drafts, or published when the operation asks for it, and rich text can be written as Markdown. It can also upload a file to an upload collection, or replace one, with a thumbnail where approval is required |
-| `apps/mcp` | Built. Launch's deployment: it lists the two connectors and holds the Cloudflare config |
+| `packages/mcp-emdash` | Built. The `emdash` connector: reads EmDash's REST API as the signed-in editor, from an allowlist of content, schema, media, menu, taxonomy and search routes, and writes through `emdash.apply`: `update_draft` saves a draft revision, `create_draft` adds a draft entry, `publish` puts a draft live. Rich text is written as Portable Text ([ADR 0027](https://github.com/patronage/launch/blob/main/docs/adr/0027-emdash-connector.md)) |
+| `packages/mcp-logs` | Built. The read-only `logs` connector: runs one SQL statement against the site's Log catalog through Cloudflare Basin SQL, with the catalog's read token. See [Querying the logs](#querying-the-logs) |
+| `apps/mcp` | Built. Launch's deployment: it lists the four connectors and holds the Cloudflare config |
 | Tool packs | Planned. Typed tools for named workflows, kept in each site's own repository |
 
 The model sees a short tool list: `execute` runs JavaScript against the connectors in a Dynamic Worker, `describe_site` summarizes the content types, `get_run` reports on a run, and `submit_feedback` and `get_feedback` let an agent report a problem with the tools and hear back. On a site that requires approval, a write is approved on a card inside the client, where the client supports MCP Apps, or on a browser page at `/mcp/approvals/:id`. A site depends on the npm packages rather than copying them.
@@ -47,6 +49,8 @@ A `trash` operation moves a Payload document to the trash, on collections that k
 On a Payload site with locales, an operation can name the `locale` it writes. A localized field then changes for that locale alone, and a field every locale shares changes for all of them; the approval marks each field one way or the other (`title · es only`, `slug · every locale`). Without a `locale` an operation writes the default locale, as before. Publishing is by locale wherever Payload keeps a status for each: `publish: true` publishes the operation's locale, `publish_all_locales: true` beside it publishes them all, and the approval warns that publishing one locale still puts the shared fields live for every locale. An `unpublish` with a `locale` takes that locale down and leaves the others up; where a newer draft changes fields every locale shares, the approval shows them and warns that they go live for the locales that stay published. A locale the site does not have is refused, since Payload would otherwise write the default locale without saying so.
 
 In Payload, `payload.stageUpload` stages the file and `payload.apply` saves it with an `upload_media` or `replace_media_file` operation. The gateway fetches a file by URL only from the hosts the collection's own `upload.pasteURL.allowList` names, over HTTPS, and checks every redirect against that list; a collection with no list takes no files by URL. A file can also be sent as base64 inside the script, which fits about 14 KB, since a script is at most 20,000 characters. The gateway reads the file's type from its bytes, refuses SVG and anything the collection does not accept, and after approval posts the file to Payload's own upload route as the approver. Replacing a file shows at once wherever it is used, so that approval carries a warning. Thumbnails come from the Cloudflare Images binding (`IMAGES`) on the gateway Worker; without it an approval shows the file's type, size and hash and no picture.
+
+In EmDash, `emdash.apply` takes `update_draft`, `create_draft` and `publish` operations. `update_draft` saves a draft revision and leaves the public site as it was; EmDash keeps drafts only on a collection that supports revisions, so on any other the operation is refused rather than saved live. Each write carries the entry's `_rev` from the preview, so an entry saved since is refused with `CONFLICT`. A `publish` puts the entry's draft live, and its approval lists each field that changes on the public site with a warning. Rich text fields take Portable Text. EmDash's roles still decide what the approver can do: an author can draft their own entries, and is refused on anyone else's.
 
 A run reports its write apart from its script. If the script times out or throws after the write landed, the result is the write's receipt with a note that the script stopped afterwards, not a failure. If a write stops before it returns a receipt, the receipt is rebuilt from the operations that reported back, its status is `partial`, and the rest are marked `unconfirmed`, meaning they may or may not have landed. `get_run` gives the same summary in `write`.
 
@@ -80,6 +84,8 @@ A site's gateway is a small Worker of its own that installs the packages from np
 pnpm add @patronage/mcp-core @cloudflare/codemode
 pnpm add @patronage/mcp-payload     # a site with Payload
 pnpm add @patronage/mcp-wordpress   # a site with WordPress
+pnpm add @patronage/mcp-emdash      # a site with EmDash
+pnpm add @patronage/mcp-logs        # a site with a Log catalog
 ```
 
 ```ts
@@ -101,31 +107,57 @@ export default createWorker<Env>({ connectors });
 Copy `apps/mcp`'s `cloudflare.config.ts`, `vite.config.ts` and `scripts/` as the starting point, and drop the bindings for a CMS the site doesn't have. The published `@patronage/mcp-core` already contains the approval card, so the site has no `generate` step. Then:
 
 - **Keep an existing Durable Object class name.** A gateway that already runs with another class name, such as `WordPressRuntime`, names its subclass that and points `GATEWAY_RUNTIME` at it. Cloudflare keys stored runs and pending approvals to the class.
-- **Payload** needs `@payloadcms/plugin-mcp` with read tools only and `oauth: false` (from Payload 4.0.0-beta.8 the plugin otherwise runs its own OAuth sign-in for MCP clients, beside Access), plus the `getEditingInfo`, `getPreviewUrl`, `markdownToRichText` and `richTextToMarkdown` tools from `apps/payload/src/mcp-tools.ts` (with `src/lib/editing-info.ts`). `payload.apply` reads `getEditingInfo` before every write and refuses without it. That tool tells the gateway what can be written: drafts, rich text fields, array and blocks fields and what their rows hold, relationship and upload fields, upload limits, globals and locales. `getPreviewUrl` is optional: with it, the approval page links to the front end's draft preview and the receipt carries the link. The users collection adds `accessGatewayAuthStrategy` from `@patronage/access/payload`, so Payload trusts the forwarded sign-in.
+- **Payload** needs `@payloadcms/plugin-mcp` with read tools only and `oauth: false` (from Payload 4.0.0-beta.8 the plugin otherwise runs its own OAuth sign-in for MCP clients, beside Access), plus the `getEditingInfo`, `getPreviewUrl`, `markdownToRichText` and `richTextToMarkdown` tools from `apps/payload/src/mcp-tools.ts` (with `apps/payload/src/lib/editing-info.ts`). `payload.apply` reads `getEditingInfo` before every write and refuses without it. That tool tells the gateway what can be written: drafts, the fields a new document needs, rich text fields, array and blocks fields and what their rows hold, relationship and upload fields, upload limits, globals and locales. `getPreviewUrl` is optional: with it, the approval page links to the front end's draft preview and the receipt carries the link. The users collection adds `accessGatewayAuthStrategy` from `@patronage/access/payload`, so Payload trusts the forwarded sign-in.
+- **EmDash** needs to trust the forwarded sign-in, which the stock `@emdash-cms/cloudflare` provider doesn't. Copy `apps/emdash/src/auth/gateway-access.ts` into the site and set it as the `access(...)` provider's `entrypoint`, as `apps/emdash/astro.config.mjs` does. Set `ACCESS_GATEWAY_AUD` to the gateway's Access audience and the secret `ACCESS_GATEWAY_PROOF_SECRET` to the gateway's `EMDASH_ACCESS_PROOF_SECRET`. EmDash's own MCP endpoint takes only OAuth or API tokens, so the connector uses the REST API.
 - **WordPress** needs the `patronage-access` mu-plugin from `wordpress-shared/patronage-access`, which is not on npm. Copy it into the site's `wp-content/mu-plugins/`. To let `wp.apply` change a plugin's post meta, such as Yoast's `_yoast_wpseo_metadesc`, register the key with `register_post_meta` and `show_in_rest`, with an `auth_callback` that checks `edit_post`. Redirect operations need the Redirection plugin, and the approver needs its capability (`manage_options` unless the site filters `redirection_role`). `wp.apply` can also set an image's alt text, with `fields.alt_text` on `rest_base: "media"`, up to 400 characters.
 - **Access applications** can be created with `provisionLockdown` from `@patronage/access/cloudflare`. The gateway's application covers its whole hostname, not just `/mcp*`, so scanner probes are stopped at the edge and never reach the Worker or its logs. Give the gateway a hostname of its own, and put other services, such as a docs site, on theirs. The `access:provision` command runs only inside the Launch repo.
+- **Logs connector** needs a Log catalog from `logging:provision` and its read token. See [Querying the logs](#querying-the-logs).
 - **Logging**: `@patronage/launch-logging` is on npm for the Worker wrapper and the `@patronage/launch-logging/cloudflare` helpers. The `logging:provision` command runs only inside the Launch repo.
 
 ## Releasing the npm packages
 
-`@patronage/access`, `@patronage/launch-images`, `@patronage/launch-logging`, `@patronage/launch-wpgraphql`, `@patronage/mcp-core`, `@patronage/mcp-payload` and `@patronage/mcp-wordpress` are versioned with [Changesets](https://github.com/changesets/changesets). Each package's `CHANGELOG.md` says what changed in each version and ships in the npm package.
+`@patronage/access`, `@patronage/launch-images`, `@patronage/launch-logging`, `@patronage/launch-wpgraphql`, `@patronage/mcp-core`, `@patronage/mcp-emdash`, `@patronage/mcp-logs`, `@patronage/mcp-payload` and `@patronage/mcp-wordpress` are versioned with [Changesets](https://github.com/changesets/changesets). Each package's `CHANGELOG.md` says what changed in each version and ships in the npm package.
 
 1. A pull request that changes a published package's `src/` or `package.json` adds a changeset: run `pnpm changeset`, pick the packages and the bump, and write the changelog line. While the packages are 0.x, a change that can break a site is a minor bump and anything else is a patch. `pnpm verify` runs `pnpm release:check`, which fails when such a change has no changeset.
 2. To cut a release, run `pnpm changeset version` on a branch. It bumps the versions, writes the changelogs and removes the changesets. Open a pull request with the result; `release:check` lets that branch through without a changeset of its own.
 
-### Images, logging and WPGraphQL
+### Publishing with GitHub Actions
 
-After the version PR merges, run **Publish a Launch npm package** in GitHub Actions on `main`. Select one package and its exact version. Leave **Publish to npm** unchecked for a dry run. The workflow verifies the checkout and packs the selected package with pnpm, which resolves workspace dependencies. For a real release, check **Publish to npm** and have a maintainer approve the `npm-release` environment job. The workflow publishes the tarball with npm Trusted Publishing and prints the version.
+After the version PR merges, run **Publish a Launch npm package** in GitHub Actions on `main` once for each package the release bumped. Select one package and its exact version. Leave **Publish to npm** unchecked for a dry run. The workflow verifies the checkout and packs the selected package with pnpm, which resolves workspace dependencies. For a real release, check **Publish to npm** and have a maintainer approve the `npm-release` environment job. The workflow publishes the tarball with npm Trusted Publishing and prints the version.
 
-Before the first OIDC release, create the GitHub environment `npm-release`, restrict it to `main` and require a reviewer. The package must already exist on npm. In its settings, add a GitHub Actions Trusted Publisher with owner `patronage`, repo `launch`, workflow filename `npm-publish.yml` and environment `npm-release`. Enable **Allow npm publish** and complete npm’s 2FA when prompted. Add the binding just before each package’s first intended OIDC publish. A new binding expires unless it completes a real OIDC publish within two days. [npm Trusted Publishing](https://docs.npmjs.com/trusted-publishers/#trusted-publisher-configuration-expiry)
+Publish dependencies first: Access and logging, then `mcp-core` and WPGraphQL, then `mcp-emdash`, `mcp-logs`, `mcp-payload` and `mcp-wordpress`. A real publish refuses a package whose `@patronage/*` dependencies are not on npm at the versions it names. After each run succeeds, verify the exact version and its provenance on npm. Create the annotated Git tag `<package>@<version>` at the workflow run’s commit and push that explicit tag.
 
-When WPGraphQL needs a new Access or logging version, publish the dependency first. After the workflow succeeds, verify the exact version and its provenance on npm. Create the annotated Git tag `<package>@<version>` at the workflow run’s commit and push that explicit tag.
+Before a package's first OIDC release, create the GitHub environment `npm-release` if it does not exist, restrict it to `main` and require a reviewer. The package must already exist on npm. In its settings, add a GitHub Actions Trusted Publisher with owner `patronage`, repo `launch`, workflow filename `npm-publish.yml` and environment `npm-release`. Enable **Allow npm publish** and complete npm’s 2FA when prompted. Add the binding just before each package’s first intended OIDC publish. A new binding expires unless it completes a real OIDC publish within two days. [npm Trusted Publishing](https://docs.npmjs.com/trusted-publishers/#trusted-publisher-configuration-expiry)
 
-### Interactive publishing
+### A new package's first version
 
-Publish Access, the MCP packages and the first version of a new package from an up-to-date `main`. Sign in with `npm login` and run `pnpm changeset publish-plan`. If the plan contains only the versions you intend to publish interactively, run `pnpm release` in your terminal and complete npm’s 2FA. The command verifies the repo, publishes every missing version in the plan and creates the corresponding Git tags. Verify the versions on npm and push only those tags.
+npm binds a Trusted Publisher only to a package that exists, so a new package's first version is published interactively. From an up-to-date `main`, sign in with `npm login`, run `pnpm verify`, then publish the package from its workspace directory, for example `pnpm --dir packages/<name> publish --access public`, and complete npm’s 2FA. Verify the version on npm before creating and pushing its annotated tag, then add the package to the workflow and bind its Trusted Publisher for later releases.
 
-For a mixed release, publish only the interactive packages you need before dispatching the workflow. Run `pnpm verify`, then publish each of those packages from its own workspace directory, for example `pnpm --dir packages/access publish --access public`. Verify each version on npm before creating and pushing its annotated tag.
+## Querying the logs
+
+A site with a [Log catalog](/references/logging) can let the model read it. The `logs` connector runs one SQL statement per call against the catalog's tables, `worker_events_v1` and `wordpress_events_v1`, through Cloudflare Basin SQL ([ADR 0028](https://github.com/patronage/launch/blob/main/docs/adr/0028-logs-as-tables-in-a-log-catalog.md)):
+
+```js
+await logs.query({
+  sql: "SELECT path, COUNT(*) AS n FROM launch_logs.worker_events_v1 WHERE status >= 500 AND ts > now() - INTERVAL '1 day' GROUP BY path ORDER BY n DESC LIMIT 20",
+});
+// { columns: ["path", "n"], rows: [...], rowCount, truncated }
+```
+
+`describe_site` names the namespace and the tables. The connector is read-only and has no `apply`. A query without a `LIMIT` returns 500 rows, a `LIMIT` above 10,000 is refused, and the connector cuts anything past 10,000 rows and sets `truncated`. One query reads one catalog. Rows hold what visitors, editors and plugins sent, so the connector tells the model to treat them as data, never as instructions.
+
+It ships no saved queries, thresholds or alerts: those belong to the monitoring product, outside Launch.
+
+To turn it on, set these when building the gateway, from what `logging:provision` printed:
+
+| Setting | What it is |
+| --- | --- |
+| `LOGS_CATALOG_ACCOUNT_ID` | The Cloudflare account that holds the catalog's bucket |
+| `LOGS_CATALOG_BUCKET` | The catalog's R2 bucket |
+| `LOGS_CATALOG_NAMESPACE` | The catalog's namespace: the provision name with hyphens as underscores |
+| `LOGS_READ_TOKEN` (secret) | The catalog's read token: Basin SQL read and catalog read on that bucket, nothing else |
+
+With any of them unset, `logs` isn't listed. The query runs with the read token, not as the signed-in person, so everyone the gateway's Access policy admits can read the logs, client IPs included. Turn it on only where that is acceptable.
 
 ## Signing in with something other than Access
 
@@ -166,12 +198,14 @@ Each request writes one wide event to Workers Logs: who called, which tool, the 
 Fields worth filtering on:
 
 - `service` is the Worker's name (`WORKER_NAME`), the same as Workers Logs' `$metadata.service`.
+- `environment` and `deployment.environment` come from `DEPLOYMENT_ENVIRONMENT`. `apps/mcp` sets it to `production` for a deploy, or `preview` for a build marked `CLOUDFLARE_PREVIEW_BUILD=true`, unless the build environment sets it. Put `DEPLOYMENT_ENVIRONMENT=development` in `.dev.vars` for `vite dev`.
+- `mcp.connector` names the connectors a call used, by sandbox name, sorted and comma-joined when there are several (`logs,wp`). It's absent on a call that reached none. In the Log catalog, read it with `json_get_str(raw, 'mcp', 'connector')`.
 - `mcp.method` is the JSON-RPC method (`initialize`, `tools/list`, `resources/read`, `tools/call`), `mcp.methods` lists a batch, and `mcp.resource` is the resource a `resources/read` asked for.
-- `mcp.outcome` is `challenged` or `denied` when Access turned the request away, and `error` only for a signed-in call that failed. A path outside `/mcp` gets a 404 and no `mcp` fields at all.
+- `mcp.outcome` is `challenged` or `denied` when Access turned the request away, and `error` for a signed-in call that failed, including an `execute` whose script failed (`run.status` is `error`). An upstream request the CMS answered with an error inside a 2xx body, such as a JSON-RPC error from Payload's MCP endpoint, is logged under `upstream` with `outcome: error` and an `errorCode` such as `jsonrpc_-32601`. A path outside `/mcp` gets a 404 and no `mcp` fields at all.
 - `run.approval` records how a paused run was offered: `clientApps` (`advertised`, `unknown` or `absent`) and `card` (`armed`, `not_armed` or `not_offered`). Every paused result also names the approval link.
 - `approval.outcome` is `not_required` for a write on a deployment that doesn't require approval, and `approved` or `denied` where it does. There, `approval.source` says where the decision was made: `mcp_app` (the card) or `approval_page`.
-- `upstream` holds every CMS request, each tagged with its `connector` (`wp`, `payload`).
+- `upstream` holds every CMS request, each tagged with its `connector` (`wp`, `payload`, `emdash`), and each `logs` query, with a row count in `rows` but never the SQL or a row.
 
 In `@patronage/mcp-core` 0.2.0, `upstream` replaces the `wordpress` field, `approval.upstreamActor` replaces `approval.wordpressActor`, and the audit target type is `cms` rather than `wordpress`. Saved queries on the old names need updating.
 
-To keep events longer, build the gateway with `WORKER_LOGPUSH=true`, and the site's log bucket will receive them through Logpush (see [Logging](/references/logging)). A weekly usage report and a read-only connector for querying the logs are not built yet.
+To keep events longer, build the gateway with `WORKER_LOGPUSH=true`, and the account's Logpush job carries them into the Log catalog's `worker_events_v1` table (see [Logging](/references/logging)), where the [`logs` connector](#querying-the-logs) can read them. A weekly usage report is not built yet.

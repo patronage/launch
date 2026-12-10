@@ -1,13 +1,13 @@
 ---
 title: Shared UI
-description: One UI package for the vinext front-ends, built on shadcn/ui and Tailwind 4, that takes plain props and knows nothing about any CMS.
+description: One UI package for the vinext front-ends and the EmDash site, built on shadcn/ui and Tailwind 4, that takes plain props and knows nothing about any CMS.
 ---
 
-[`packages/ui`](https://github.com/patronage/launch/tree/main/packages/ui) (`@launch/ui`) is the UI that both vinext front-ends render: [shadcn/ui](https://ui.shadcn.com) components on Tailwind 4, Patronage's layout primitives, and one component per block in the content model. See [ADR 0009](https://github.com/patronage/launch/blob/main/docs/adr/0009-shadcn-ui-package.md).
+[`packages/ui`](https://github.com/patronage/launch/tree/main/packages/ui) (`@launch/ui`) is the UI that the vinext front-ends and the EmDash site render: [shadcn/ui](https://ui.shadcn.com) components on Tailwind 4, Patronage's layout primitives, and one component per block in the content model. See [ADR 0009](https://github.com/patronage/launch/blob/main/docs/adr/0009-shadcn-ui-package.md).
 
 ## How a page is drawn
 
-1. Each CMS's adapter, `adapter-wordpress` or `adapter-payload`, maps the CMS's data to `content-model`: a hero, then a list of sections.
+1. Each CMS's adapter, `adapter-wordpress`, `adapter-payload` or `adapter-emdash`, maps the CMS's data to `content-model`: a hero, then a list of sections.
 2. The adapter renders rich text itself, because each editor stores it differently, and passes it in as children.
 3. `PageSections` draws the sections with the shared components.
 
@@ -35,6 +35,8 @@ Build pages from these rather than app-local CSS:
 ## Blocks
 
 The content model has five hero variants (`home`, `split`, `media`, `simple` and a free-form one with rich text) and these sections: content, content with media, media, card grid, blockquote, call to action and form. Rich text can hold buttons, images, pullquotes and video or X embeds.
+
+News listings use `NewsCard`, `NewsCardGrid` and `NewsPagination`, which take the content model's `NewsSummary`: a title, link, date, excerpt, image and primary category.
 
 ## Tokens
 

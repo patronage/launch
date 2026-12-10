@@ -7,6 +7,11 @@ import { prepareReviewContext } from "./context.mjs";
 import { prepareSnapshot } from "./snapshot.mjs";
 
 const workspace = nodePath.resolve(import.meta.dirname, "..");
+
+const scannerVersion = JSON.parse(
+  readFileSync(nodePath.join(workspace, "package.json"), "utf-8")
+).dependencies.deepsec;
+
 const root = nodePath.resolve(workspace, "..");
 const args = process.argv.slice(2);
 
@@ -129,7 +134,18 @@ try {
   assert.equal(state.ExitCode, 0, "DeepSec scan failed; inspect scan.log.");
   writeFileSync(
     nodePath.join(run, "result.json"),
-    `${JSON.stringify({ commit: manifest.commit, deepsec: "2.3.12", exitCode: state.ExitCode, image, modelAnalysis: false, phase: "scan" }, null, 2)}\n`
+    `${JSON.stringify(
+      {
+        commit: manifest.commit,
+        deepsec: scannerVersion,
+        exitCode: state.ExitCode,
+        image,
+        modelAnalysis: false,
+        phase: "scan",
+      },
+      null,
+      2
+    )}\n`
   );
   console.log(
     "Candidate discovery only: these are review leads, not findings. See .deepsec/README.md."

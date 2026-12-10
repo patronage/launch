@@ -6,11 +6,11 @@
   "require": {
     "php": ">=8.2",
     "composer/installers": "2.3.0",
-    "timber/timber": "2.5.1",
+    "timber/timber": "2.5.2",
     "wordpress/secure-custom-fields": "6.9.8",
     "vinkla/extended-acf": "14.6.2",
     "johnbillion/extended-cpts": "5.1.0",
-    "wordpress-plugin/formidable": "7.0"
+    "wordpress-plugin/formidable": "7.1.1"
   },
   "repositories": [
     {
@@ -32,11 +32,11 @@
       "type": "package",
       "package": {
         "name": "wordpress-plugin/formidable",
-        "version": "7.0",
+        "version": "7.1.1",
         "type": "wordpress-plugin",
         "dist": {
           "type": "zip",
-          "url": "https://downloads.wordpress.org/plugin/formidable.7.0.zip"
+          "url": "https://downloads.wordpress.org/plugin/formidable.7.1.1.zip"
         },
         "require": {
           "composer/installers": "^2.2"

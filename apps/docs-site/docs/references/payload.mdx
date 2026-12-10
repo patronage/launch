@@ -7,7 +7,7 @@ The Payload reference is a single app: the Payload admin, plus front-end pages t
 
 ## Database: D1 or Postgres
 
-Launch supports both databases, chosen per site with `PAYLOAD_DB`: `d1` (the default) or `postgres`, which reaches Postgres on PlanetScale through Hyperdrive. Pick D1 for a small site that wants no other service. Pick Postgres for a larger site, for local copies of production content (`pnpm db:pull`), or for branch previews that can run their own migrations. The same collections, migrations and tests cover both.
+Launch supports both databases, chosen per site with `PAYLOAD_DB`: `d1` (the default) or `postgres`, which reaches Postgres on PlanetScale through Hyperdrive. Pick D1 for a small site that wants no other service. Pick Postgres for a larger site, for local copies of production content (`pnpm --filter @launch/payload db:pull`), or for branch previews that can run their own migrations. The same collections, migrations and tests cover both.
 
 **Launch's own demo (2026-11-13):** production Payload runs on the PlanetScale Postgres database `launch-payload` through Hyperdrive, because that is how most Launch sites will run. The live demo moved from D1 on 2026-11-18. D1 stays the default for local work, since it needs no Docker. See [ADR 0020](https://github.com/patronage/launch/blob/main/docs/adr/0020-payload-production-on-planetscale.md), which replaces the database part of [ADR 0007](https://github.com/patronage/launch/blob/main/docs/adr/0007-payload-single-app-on-d1.md).
 
@@ -22,11 +22,11 @@ Both databases passed the same end-to-end browser test in local workerd, and the
 
 `PAYLOAD_DB` is replaced at build time, so the unused adapter is left out of the bundle and `cloudflare.config.ts` declares only the matching binding.
 
-After changing a collection or field, `pnpm migrate:create <name>` writes the migration for both databases. Postgres migrations name no schema, so a branch preview can run them into its own; the command deletes the `"public".` that Payload's own `migrate:create` writes, and the app's tests fail if a migration still has it.
+After changing a collection or field, `pnpm --filter @launch/payload migrate:create <name>` writes the migration for both databases. Postgres migrations name no schema, so a branch preview can run them into its own; the command deletes the `"public".` that Payload's own `migrate:create` writes, and the app's tests fail if a migration still has it.
 
 ### Moving from D1
 
-`pnpm run hyperdrive:configure` creates the Hyperdrive configuration (or finds it) and prints its id. `pnpm d1:copy --target <postgres-url>` copies the D1 database into a freshly migrated Postgres with the same ids, reading D1 only, in one transaction that commits only when every table's row count matches. Sessions, document locks and the key-value cache aren't copied, so editors sign in again. Then `PAYLOAD_DB=postgres` and `HYPERDRIVE_ID` are added to the Worker's existing Workers Builds configuration (see [Workers Builds](/deploy/workers-builds)) and production is rebuilt. D1 is left as it was, so setting `PAYLOAD_DB` back to `d1` and rebuilding goes back. The app's README has the step-by-step switch.
+`pnpm --filter @launch/payload run hyperdrive:configure` creates the Hyperdrive configuration (or finds it) and prints its id. `pnpm --filter @launch/payload d1:copy --target <postgres-url>` copies the D1 database into a freshly migrated Postgres with the same ids, reading D1 only, in one transaction that commits only when every table's row count matches. Sessions, document locks and the key-value cache aren't copied, so editors sign in again. Then `PAYLOAD_DB=postgres` and `HYPERDRIVE_ID` are added to the Worker's existing Workers Builds configuration (see [Workers Builds](/deploy/workers-builds)) and production is rebuilt. D1 is left as it was, so setting `PAYLOAD_DB` back to `d1` and rebuilding goes back. The app's README has the step-by-step switch.
 
 ## Pull content from PlanetScale
 
@@ -48,11 +48,11 @@ Stop the preview server first, because the pull replaces the database it has ope
 - **No users.** Open the admin on `localhost` and create the first user, which the local one-click sign-in then uses.
 - **Migrations.** The run compares the copy's migrations with this checkout and with `origin/main`, and fails when the copy has run one this checkout lacks.
 
-Media is not copied; it stays in R2. `pnpm db:recreate` deletes the local copy. The shared script is `packages/db-pull`, and its [README](https://github.com/patronage/launch/blob/main/packages/db-pull/README.md) covers the settings another app needs. See [ADR 0019](https://github.com/patronage/launch/blob/main/docs/adr/0019-local-pulls-copy-content-only.md).
+Media is not copied; it stays in R2. `pnpm --filter @launch/payload db:recreate` deletes the local copy. The shared script is `packages/db-pull`, and its [README](https://github.com/patronage/launch/blob/main/packages/db-pull/README.md) covers the settings another app needs. See [ADR 0019](https://github.com/patronage/launch/blob/main/docs/adr/0019-local-pulls-copy-content-only.md).
 
 ## The demo
 
-`pnpm seed` builds the same invented site as the WordPress seed, so the two references can be compared page by page.
+`pnpm --filter @launch/payload seed` builds the same invented site as the WordPress seed, so the two references can be compared page by page.
 
 - **Pages** hold a `layout` of blocks, one per section in the content model, each with a Section options tab (skin, width, padding, anchor, hidden). Field names match the WordPress page builder, so the Payload adapter only maps rich text, links and media.
 - **Heroes** come in five variants, one of them free-form rich text.

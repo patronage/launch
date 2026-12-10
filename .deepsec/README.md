@@ -1,6 +1,6 @@
 # Launch security review
 
-DeepSec 2.3.12 supplies an on-demand source-security review alongside `pnpm verify`. A candidate scan is not an AI investigation or a security pass. The scanner has its own exact dependency pin and lockfile; it is not installed into the apps or run during deployment.
+DeepSec 2.3.16 supplies an on-demand source-security review alongside `pnpm verify`. The scanner has its own exact dependency pin and lockfile. Candidate discovery provides leads for review.
 
 ## Handling results
 
@@ -31,23 +31,26 @@ These files are ignored by Git. Uncommitted edits, including newly added integra
 
 Run `pnpm security:test` for the snapshot-boundary regressions. Those tests also run in `pnpm verify`; Docker and model access are not required for them.
 
-## Model-backed review is not available
+## Codex subscription review
 
-This workspace ships no model-backed runner. A runner needs an egress boundary that is enforced and independently verified before it holds a model login and a source snapshot; add one in its own reviewed change. Until then, candidate discovery through `pnpm security:scan` is the only supported workflow, and its container has no network or model credentials.
+Use macOS with OrbStack and an existing ChatGPT sign-in in the Codex CLI. The Mac runs the DeepSec coordinator and sends model requests to OpenAI under the Codex subscription. A dedicated Debian guest runs Codex tools over stdio against a read-only copy of the committed snapshot. The guest has no IP network, host mounts, SSH forwarding, or subscription credentials.
 
-Launch's tracked source is public, but public source does not make scanner execution trusted. Do not copy host authentication into a container or run agent-backed DeepSec `init`, `setup`, `process`, `revalidate` or `triage` against the host checkout; default `init`/`setup` can start agents automatically.
-
-If an earlier local setup left a runner behind, its run directory under `.deepsec/runs/` has a `subscription.json` recording the runner and proxy container IDs and the `launch-deepsec-…` network names. From the repository root, remove the containers first, then the networks:
+Create the dedicated guest and install the pinned coordinator dependencies once per checkout.
 
 ```sh
-for state in .deepsec/runs/*/subscription.json; do
-  [ -f "$state" ] || continue
-  node -e 'const s = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf-8")); console.log([s.runner, s.proxy].filter(Boolean).join("\n"))' "$state" | xargs docker rm --force
-done
-docker network ls --filter name=launch-deepsec- --format '{{.Name}}' | xargs docker network rm
+orb create --isolated --isolate-network --user deepsec-runner --cpus 2 --memory 2G debian:bookworm launch-deepsec
+pnpm --dir .deepsec install --frozen-lockfile --ignore-scripts
+pnpm security:scan
 ```
 
-Removing a runner deletes its tmpfs login and session state; DeepSec data stays in the run's `data/` directory.
+Pass the evidence directory printed by the scan. Run the inert fixture to verify the setup, then process the selected scan with the same executor.
+
+```sh
+pnpm security:review .deepsec/runs/<scan-directory> --fixture
+pnpm security:review .deepsec/runs/<scan-directory>
+```
+
+Review the committed snapshot for credentials and private material before sending source for model review. Each invocation checks the guest settings, verifies the staged archive hash, and exercises the Codex Linux sandbox before model access. The coordinator uses the pinned CLI with a temporary, remote-only Codex configuration. Rerun the fixture after changing the DeepSec pin or executor. Tool output and model findings are private and stay in the scan's evidence directory. Rerun the same command to continue pending candidates after an interruption. A provider safety block requires manual review.
 
 ## Coverage and limits
 

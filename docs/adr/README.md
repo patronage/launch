@@ -23,7 +23,7 @@ To change a decision, add a new record that supersedes the old one and set the o
 | [0013](0013-wordpress-deploy-kit.md) | The WordPress deploy kit lives in `wordpress-shared/wp-deploy` |
 | [0014](0014-mcp-gateway-worker.md) | One MCP gateway Worker per site: Access sign-in, code mode, published to npm (Approval: see 0023) |
 | [0015](0015-shared-wordpress-fields.md) | Field groups, post types and seed in `wordpress-shared/patronage-fields`, shared by both WordPress installs |
-| [0016](0016-logs-to-r2-through-logpush.md) | Each site's logs in its own R2 bucket: Logpush for Workers and Cloudflare, Basin only for WordPress hosts; off unless configured |
+| [0016](0016-logs-to-r2-through-logpush.md) | Superseded by 0028 |
 | [0017](0017-wordpress-plugins-through-composer.md) | Patronage mu-plugins ship as `patronage/launch-*` from Launch's Composer repository: `pnpm wp:release` in the PR, `--publish` after merge |
 | [0018](0018-payload-connector-writes.md) | Payload connector writes through REST as the approver; staged uploads, row patches, globals, unpublish, version restore, trash, locales; no permanent delete |
 | [0019](0019-local-pulls-copy-content-only.md) | `pnpm db:pull` copies a PlanetScale Postgres branch's content tables only, through a temporary read-only role, into a local Postgres; users never leave PlanetScale |
@@ -32,4 +32,7 @@ To change a decision, add a new record that supersedes the old one and set the o
 | [0022](0022-emdash-renders-the-site-in-astro.md) | EmDash renders its own site in Astro with `@launch/ui`'s sections, on one Worker; seed as code, native previews, Access for the admin, a cron for scheduled publishing |
 | [0023](0023-approval-is-opt-in.md) | The MCP gateway applies writes by default; `APPROVAL_REQUIRED=true` makes one deployment hold them for Approval |
 | [0024](0024-emdash-seo-redirects-and-forms.md) | EmDash uses its built-in redirects and SEO (`<EmDashHead>`, sitemaps, robots.txt) and `@emdash-cms/plugin-forms` through a `form` section |
-| [0025](0025-npm-trusted-publishing.md) | Local verification and Workers Builds, with one manual GitHub Actions workflow for three npm packages |
+| [0025](0025-npm-trusted-publishing.md) | Local verification and Workers Builds, with one manual GitHub Actions workflow that publishes the npm packages |
+| [0026](0026-emdash-news.md) | EmDash news: a `news` collection with `category` and `tag` taxonomies, one category per story, category images in `category_details`, and listing pages that load more through a public HTML fragment |
+| [0027](0027-emdash-connector.md) | The EmDash connector reads EmDash's REST API from an allowlist, as the editor, through a gateway auth provider that trusts the forwarded Access JWT only with the gateway proof; writes save drafts, create drafts and publish, on the `_rev` read |
+| [0028](0028-logs-as-tables-in-a-log-catalog.md) | Logs land as versioned Iceberg tables in one Log catalog per provision name, through Basin Pipelines; Workers keep no binding; Launch ships the tables and a read-only `logs` connector, not what they mean |

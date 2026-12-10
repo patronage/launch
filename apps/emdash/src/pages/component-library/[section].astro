@@ -1,0 +1,67 @@
+---
+/**
+ * One section type in the component library: the example in each colour (or
+ * the one picked with `?skin=light|dark|accent`), then each layout variant.
+ * Signed-in EmDash users only; not indexed.
+ */
+import { SKINS } from "@launch/content-model";
+
+import FormSection from "../../components/form-section.astro";
+import {
+  asSpecimen,
+  ComponentLibraryDetail,
+  ComponentLibraryDetailIntro,
+  NoExample,
+  SpecimenLabel,
+} from "../../components/section-library-view";
+import Site from "../../layouts/site.astro";
+import { requireEmDashUser } from "../../lib/library-access";
+import {
+  findSectionType,
+  getLibraryExamples,
+  parseSkin,
+  SKIN_LABELS,
+} from "../../lib/section-library";
+
+const denied = requireEmDashUser(Astro);
+
+if (denied) {
+  return denied;
+}
+
+const type = findSectionType(Astro.params.section);
+
+if (!type) {
+  return Astro.rewrite("/404");
+}
+
+const picked = parseSkin(Astro.url.searchParams.get("skin"));
+const examples = await getLibraryExamples();
+const example = examples.get(type.type);
+const skins = picked ? [picked] : SKINS;
+
+// The forms plugin's form is an Astro component, so form specimens render here.
+const form = example?.section._type === "form" ? example.section : undefined;
+---
+
+<Site title={`${type.label} | Component library`} description={type.description}>
+  {
+    type.type === "form" ? (
+      <>
+        <ComponentLibraryDetailIntro example={example} picked={picked} type={type} />
+        {form ? (
+          skins.map((skin) => (
+            <div>
+              <SpecimenLabel>{SKIN_LABELS[skin]}</SpecimenLabel>
+              <FormSection section={{ ...asSpecimen(form, skin), form: form.form ?? "" }} />
+            </div>
+          ))
+        ) : (
+          <NoExample />
+        )}
+      </>
+    ) : (
+      <ComponentLibraryDetail example={example} picked={picked} skins={skins} type={type} />
+    )
+  }
+</Site>

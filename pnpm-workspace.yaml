@@ -15,13 +15,13 @@ savePrefix: ""
 # doesn't drift into cohorts. A package.json says "catalog:" to use it.
 # @types/node follows the Node major in the root engines field.
 catalog:
-  "@types/node": 24.19.2
-  "@types/react": 19.3.0
+  "@types/node": 24.19.4
+  "@types/react": 19.3.3
   "@types/react-dom": 19.3.0
   react: 19.3.1
   react-dom: 19.3.1
-  vite: 8.3.8
-  vitest: 5.1.0
+  vite: 8.4.0
+  vitest: 5.1.2
 
 # Dependencies allowed (true) or refused (false) to run install scripts.
 # workerd downloads its runtime binary. esbuild's postinstall only verifies its

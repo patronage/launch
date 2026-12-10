@@ -13,14 +13,16 @@
   "dependencies": {
     "@cloudflare/codemode": "0.5.6",
     "@patronage/mcp-core": "workspace:*",
+    "@patronage/mcp-emdash": "workspace:*",
+    "@patronage/mcp-logs": "workspace:*",
     "@patronage/mcp-payload": "workspace:*",
     "@patronage/mcp-wordpress": "workspace:*"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "2.0.0-rc.1",
+    "@cloudflare/vite-plugin": "2.0.0-rc.8",
     "@launch/worker-scripts": "workspace:*",
     "@types/node": "catalog:",
-    "cf": "1.0.0-rc.1",
+    "cf": "1.0.0-rc.7",
     "vite": "catalog:"
   },
   "engines": {

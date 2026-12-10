@@ -1,6 +1,6 @@
 {
   "name": "@patronage/mcp-payload",
-  "version": "0.2.0",
+  "version": "0.3.1",
   "description": "The Payload connector for @patronage/mcp-core: Payload's own MCP read tools, and draft writes through the approval step.",
   "license": "MIT",
   "repository": {
@@ -36,7 +36,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "5.20261112.1",
+    "@cloudflare/workers-types": "5.20261129.1",
     "@patronage/access": "workspace:*",
     "@types/node": "catalog:",
     "tsdown": "0.23.7",
