@@ -34,6 +34,7 @@ const signToken = (
   new SignJWT({
     email: "editor@example.com",
     sub: "access-subject-placeholder",
+    type: "app",
     ...claims,
   })
     .setProtectedHeader({ alg: "RS256", kid: "test-key" })

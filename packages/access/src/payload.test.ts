@@ -73,6 +73,7 @@ describe(accessAuthStrategy, () => {
     const headers = await assertion({
       common_name: "client-id.access",
       email: undefined,
+      sub: "",
     });
 
     await expect(

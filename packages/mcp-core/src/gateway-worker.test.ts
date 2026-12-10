@@ -280,6 +280,7 @@ const accessIdentity = async (
   const token = await new SignJWT({
     email: "editor@example.com",
     sub: "end-to-end-subject",
+    type: "app",
     ...claims,
   })
     .setProtectedHeader({ alg: "RS256", kid: "end-to-end-key" })

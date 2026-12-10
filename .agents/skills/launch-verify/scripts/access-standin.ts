@@ -10,6 +10,7 @@
 // It listens on 127.0.0.1 only, and a token it signs is trusted only by local
 // servers started with this origin as their ACCESS_TEAM_DOMAIN.
 import {
+  createHash,
   createPrivateKey,
   createSign,
   createVerify,
@@ -32,6 +33,24 @@ export const STANDIN_AUDIENCE = "launch-verify-gateway";
 /** The origin local servers use as their ACCESS_TEAM_DOMAIN. */
 export const standinIssuer = (port: number): string =>
   `http://127.0.0.1:${port}`;
+
+/**
+ * A stable, UUID-shaped subject for a synthetic editor, as Access issues for a
+ * real one: verifiers refuse a `sub` outside Access's format.
+ */
+export const standinSubject = (email: string): string => {
+  const hex = createHash("sha256")
+    .update(`launch-verify:${email}`)
+    .digest("hex");
+
+  return [
+    hex.slice(0, 8),
+    hex.slice(8, 12),
+    hex.slice(12, 16),
+    hex.slice(16, 20),
+    hex.slice(20, 32),
+  ].join("-");
+};
 
 const base64url = (value: Buffer | string): string =>
   Buffer.from(value).toString("base64url");
@@ -61,7 +80,7 @@ export const mintAccessJwt = (options: {
       iat: now,
       iss: standinIssuer(options.port),
       nonce: randomUUID(),
-      sub: `launch-verify:${options.email}`,
+      sub: standinSubject(options.email),
       type: "app",
     })
   );

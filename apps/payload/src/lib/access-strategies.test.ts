@@ -118,7 +118,7 @@ const { privateKey, publicKey } = await generateKeyPair("RS256");
 const jwk = { ...(await exportJWK(publicKey)), alg: "RS256", kid: "k" };
 
 const accessToken = (audience: string) =>
-  new SignJWT({ email: EMAIL, sub: "access-subject" })
+  new SignJWT({ email: EMAIL, sub: "access-subject", type: "app" })
     .setProtectedHeader({ alg: "RS256", kid: "k" })
     .setIssuedAt()
     .setExpirationTime("5m")

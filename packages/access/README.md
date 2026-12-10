@@ -4,7 +4,7 @@ Cloudflare Access helpers for Workers and Node. See `docs/spikes/05-access-lockd
 
 | Export | Use |
 | --- | --- |
-| `verifyAccessJwt`, `verifyAccessRequest` | Verify an Access JWT (RS256, exact issuer, audience, `exp`/`nbf` with 60s leeway). Returns a `user` identity (email) or a `service` identity (service token `common_name`). |
+| `verifyAccessJwt`, `verifyAccessRequest` | Verify an Access JWT (RS256, exact issuer, audience, `exp`/`nbf`/`iat` with 60s leeway). Returns a `user` identity (email, plus the Access subject `sub` and `type: "app"`, both required) or a `service` identity (service token `common_name`, with `type: "app"`, never with an email or a non-empty `sub`). The team domain must be `https://<team>.cloudflareaccess.com`; a loopback origin such as `http://127.0.0.1:<port>` is also accepted, for a local Access stand-in in tests. |
 | `accessFetch`, `accessRequestHeaders` | Call an origin behind Access with a service token, optionally forwarding a user's JWT as `X-Access-User-Jwt` with a gateway proof. Redirects are not followed, and `isAccessRejection` spots an Access login redirect. |
 | `computeGatewayProof`, `verifyGatewayProof` | HMAC proof binding a forwarded JWT to the gateway; same format as the WordPress plugin. |
 | `@patronage/access/payload` → `accessAuthStrategy` | Payload custom auth strategy mapping the Access login's email to a user. No Payload dependency. |

@@ -16,7 +16,12 @@ export const signToken = (
   claims: JWTPayload = {},
   expiresIn: string | number = "5m"
 ): Promise<string> =>
-  new SignJWT({ email: "editor@example.com", sub: "access-subject", ...claims })
+  new SignJWT({
+    email: "editor@example.com",
+    sub: "access-subject",
+    type: "app",
+    ...claims,
+  })
     .setProtectedHeader({ alg: "RS256", kid: "primary" })
     .setIssuedAt()
     .setExpirationTime(expiresIn)
