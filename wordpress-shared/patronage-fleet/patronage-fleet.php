@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Patronage Fleet
  * Description: Reports this site's WordPress, plugin and theme versions to Patronage Fleet once a day, for the fleet vulnerability scan, and answers fleet's uptime checks.
- * Version: 1.2.0
+ * Version: 1.3.0
  * Author: Patronage
  *
  * The report is outbound: the site posts a signed report. It does nothing
@@ -23,14 +23,17 @@
  * monitors. It needs no configuration, takes no input, and returns only
  * {"status":"ok"} once WordPress has loaded and the database answers. Because
  * it is a public path, it still works when Cloudflare Access protects only
- * wp-login.php and wp-admin.
+ * wp-login.php and wp-admin. On a host Access covers entirely, the same path
+ * and its trailing-slash twin are the only routes this plugin asks the origin
+ * guard to leave open. wp-cron.php and Site Health stay closed.
  */
 
 if (!defined('ABSPATH')) {
   exit();
 }
 
-const PATRONAGE_FLEET_VERSION = '1.2.0';
+const PATRONAGE_FLEET_VERSION = '1.3.0';
+const PATRONAGE_FLEET_HEALTH_PATH = '/wp-json/patronage-fleet/v1/health';
 const PATRONAGE_FLEET_HOOK = 'patronage_fleet_report';
 const PATRONAGE_FLEET_STATUS = 'patronage_fleet_last_report';
 
@@ -232,6 +235,25 @@ add_action('rest_api_init', function () {
     'permission_callback' => '__return_true',
   ]);
 });
+
+/**
+ * The two URLs WordPress will answer for the health route. Access matches the
+ * path before WordPress strips a trailing slash, so both have to be public
+ * paths. Nothing else is added: not a wildcard, not wp-cron.php, not Site Health.
+ *
+ * @param mixed $paths
+ * @return string[]
+ */
+function patronage_fleet_origin_public_paths(mixed $paths): array {
+  if (!is_array($paths)) {
+    $paths = [];
+  }
+  $paths[] = PATRONAGE_FLEET_HEALTH_PATH;
+  $paths[] = PATRONAGE_FLEET_HEALTH_PATH . '/';
+  return $paths;
+}
+
+add_filter('patronage_access_origin_public_paths', 'patronage_fleet_origin_public_paths');
 
 if (defined('WP_CLI') && WP_CLI) {
   /**

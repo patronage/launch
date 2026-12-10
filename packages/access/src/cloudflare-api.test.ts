@@ -1,10 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  HEADLESS_WORDPRESS_PUBLIC_PATHS,
   applicationBody,
   cloudflareClient,
   ensureApplication,
   provisionLockdown,
+  publicPathsError,
 } from "./cloudflare-api.ts";
 import type { RequestBody } from "./cloudflare-api.ts";
 
@@ -229,6 +231,118 @@ describe("cloudflare access api", () => {
         applicationBody({ destinations: [], name: "x" }, [])
       ).toThrow(/destination/u);
     });
+
+    it("omits overrides unless public paths are set", () => {
+      expect(
+        applicationBody(
+          { destinations: ["cms.example.org"], name: "Demo WordPress" },
+          ["pol-1"]
+        ).destinations
+      ).toStrictEqual([{ type: "public", uri: "cms.example.org" }]);
+
+      expect(
+        applicationBody(
+          {
+            destinations: ["cms.example.org"],
+            name: "Demo WordPress",
+            publicPaths: [],
+          },
+          ["pol-1"]
+        ).destinations
+      ).toStrictEqual([{ type: "public", uri: "cms.example.org" }]);
+    });
+
+    it("puts the fleet health paths on every destination and keeps the trailing slash", () => {
+      expect(
+        applicationBody(
+          {
+            destinations: ["cms.example.org", "cms.example.org"],
+            name: "Demo WordPress",
+            publicPaths: HEADLESS_WORDPRESS_PUBLIC_PATHS,
+          },
+          ["pol-1"]
+        ).destinations
+      ).toStrictEqual([
+        {
+          overrides: [
+            {
+              behavior: "public",
+              path_pattern: "/wp-json/patronage-fleet/v1/health",
+            },
+            {
+              behavior: "public",
+              path_pattern: "/wp-json/patronage-fleet/v1/health/",
+            },
+          ],
+          type: "public",
+          uri: "cms.example.org",
+        },
+        {
+          overrides: [
+            {
+              behavior: "public",
+              path_pattern: "/wp-json/patronage-fleet/v1/health",
+            },
+            {
+              behavior: "public",
+              path_pattern: "/wp-json/patronage-fleet/v1/health/",
+            },
+          ],
+          type: "public",
+          uri: "cms.example.org",
+        },
+      ]);
+    });
+
+    it("rejects a public path that would surprise or over-open", () => {
+      expect(() =>
+        applicationBody(
+          {
+            destinations: ["cms.example.org"],
+            name: "Demo",
+            publicPaths: ["wp-cron.php"],
+          },
+          []
+        )
+      ).toThrow(/must start with \//u);
+
+      expect(() =>
+        applicationBody(
+          {
+            destinations: ["cms.example.org"],
+            name: "Demo",
+            publicPaths: ["/wp-json/patronage-fleet/v1/health/"],
+          },
+          []
+        )
+      ).toThrow(/does not match/u);
+
+      expect(publicPathsError(["/assets/*", "/assets/*/"])).toMatch(
+        /trailing slash/u
+      );
+      expect(publicPathsError(["/foo/**"])).toMatch(/more than one \*/u);
+      expect(publicPathsError(["/a/*/b", "/ok/*"])).toBeUndefined();
+    });
+
+    it("rejects an empty segment, the whole host and a query string", () => {
+      expect(publicPathsError(["/foo//bar"])).toMatch(/empty segment/u);
+      expect(publicPathsError(["/"])).toMatch(/whole host/u);
+      expect(publicPathsError(["/health?ready=1"])).toMatch(/query/u);
+    });
+  });
+
+  it("refuses a bad public path before creating anything", async () => {
+    const { calls, client } = fakeApi({});
+
+    await expect(
+      provisionLockdown(client, {
+        destinations: ["cms.example.org"],
+        name: "Demo WordPress",
+        publicPaths: ["wp-cron.php"],
+        serviceTokens: ["web"],
+      })
+    ).rejects.toThrow(/must start with \//u);
+    expect(calls).toStrictEqual([]);
   });
 
   it("finds an application on a later page instead of creating it again", async () => {

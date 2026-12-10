@@ -124,6 +124,37 @@
         "extra": {
           "installer-name": "patronage-access"
         }
+      },
+      "1.2.0": {
+        "dist": {
+          "shasum": "24267790f6dae1825d708207dbf966d45be920ab",
+          "type": "zip",
+          "url": "https://launch.patronage.com/composer/dist/launch-access/1.2.0.zip"
+        },
+        "name": "patronage/launch-access",
+        "version": "1.2.0",
+        "description": "Locks WordPress behind Cloudflare Access and authenticates REST and WPGraphQL requests from Access JWTs.",
+        "type": "wordpress-muplugin",
+        "license": "MIT",
+        "homepage": "https://launch.patronage.com/references/wordpress-plugins",
+        "authors": [
+          {
+            "name": "Patronage",
+            "homepage": "https://patronage.org"
+          }
+        ],
+        "support": {
+          "source": "https://github.com/patronage/launch/tree/main/wordpress-shared/patronage-access",
+          "docs": "https://launch.patronage.com/references/wordpress-plugins"
+        },
+        "require": {
+          "php": ">=8.0",
+          "composer/installers": "^2.2",
+          "ext-openssl": "*"
+        },
+        "extra": {
+          "installer-name": "patronage-access"
+        }
       }
     },
     "patronage/launch-fleet": {
@@ -135,6 +166,36 @@
         },
         "name": "patronage/launch-fleet",
         "version": "1.2.0",
+        "description": "Reports a Patronage site's WordPress, plugin and theme versions to Patronage Fleet once a day, for its vulnerability scan.",
+        "type": "wordpress-muplugin",
+        "license": "MIT",
+        "homepage": "https://launch.patronage.com/references/wordpress-plugins",
+        "authors": [
+          {
+            "name": "Patronage",
+            "homepage": "https://patronage.org"
+          }
+        ],
+        "support": {
+          "source": "https://github.com/patronage/launch/tree/main/wordpress-shared/patronage-fleet",
+          "docs": "https://launch.patronage.com/references/wordpress-plugins"
+        },
+        "require": {
+          "php": ">=8.0",
+          "composer/installers": "^2.2"
+        },
+        "extra": {
+          "installer-name": "patronage-fleet"
+        }
+      },
+      "1.3.0": {
+        "dist": {
+          "shasum": "db9121c3d0644d0a0f21959d8bf89bb964ef2ddd",
+          "type": "zip",
+          "url": "https://launch.patronage.com/composer/dist/launch-fleet/1.3.0.zip"
+        },
+        "name": "patronage/launch-fleet",
+        "version": "1.3.0",
         "description": "Reports a Patronage site's WordPress, plugin and theme versions to Patronage Fleet once a day, for its vulnerability scan.",
         "type": "wordpress-muplugin",
         "license": "MIT",

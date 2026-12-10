@@ -21,6 +21,8 @@ CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... \
   --allow-email-domain example.org --service-token "demo web worker" --dry-run
 ```
 
-Repeat `--destination host/path` to protect only some paths (Payload: `/admin` and `/api`). The API token needs Access: Apps and Policies Edit and Access: Service Tokens Edit. The script prints the team domain, the AUD and, for a newly created service token, its secret, which Cloudflare shows only once.
+Repeat `--destination host/path` to protect only some paths (Payload: `/admin` and `/api`). That is one application with two destinations, not a second Bypass application.
 
-The script is not in the npm package. Another project calls `provisionLockdown` from `@patronage/access/cloudflare` in its own script.
+`--public-path /exact/path` (repeatable) adds a public path override on every destination: `destinations[].overrides = [{behavior: "public", path_pattern}]`. A matching request skips Access. Omit the flag and the body stays `{type: "public", uri}` with no `overrides` key, so nothing is opened until a run passes the paths. Each pattern must start with `/`, contain at most one `*` per segment, and is matched exactly. A trailing slash does not cover the path without it, so list both when both must answer; a pattern that ends in `/` is rejected unless that exact path is listed too. `--headless-wordpress` sets the only paths a headless WordPress host should publish, `HEADLESS_WORDPRESS_PUBLIC_PATHS`: `/wp-json/patronage-fleet/v1/health` and `/wp-json/patronage-fleet/v1/health/`. Do not pass `--public-path` with it, and do not use either flag for `wp-cron.php` or Site Health. A later run has to pass the same paths again. The API token needs Access: Apps and Policies Edit and Access: Service Tokens Edit. The script prints the team domain, the AUD and, for a newly created service token, its secret, which Cloudflare shows only once.
+
+The script is not in the npm package. Another project calls `provisionLockdown` from `@patronage/access/cloudflare` in its own script, and passes `publicPaths` (or `HEADLESS_WORDPRESS_PUBLIC_PATHS`) on the spec.
