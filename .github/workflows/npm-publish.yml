@@ -50,6 +50,10 @@ jobs:
           node-version: "24.22.3"
           package-manager-cache: false
       - name: Verify Launch
+        env:
+          # The runner image loads Xdebug, which turns a caught DateTimeZone
+          # exception in the WordPress plugin tests into an uncatchable Error.
+          XDEBUG_MODE: "off"
         run: |
           corepack enable pnpm
           pnpm verify
