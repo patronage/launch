@@ -8,7 +8,7 @@ Live. Workers Builds builds and deploys `apps/web-wordpress`, `apps/payload` and
 
 ## How it works
 
-GitHub Actions plays no part in builds or deploys; its one workflow publishes the npm packages (see [ADR 0025](../adr/0025-npm-trusted-publishing.md)). Each deployable app is its own Worker with its own Workers Builds configuration:
+GitHub Actions plays no part in builds or deploys; its one workflow publishes the npm packages (see [ADR 0029](../adr/0029-one-approved-npm-release-run.md)). Each deployable app is its own Worker with its own Workers Builds configuration:
 
 | Setting | Value |
 | --- | --- |

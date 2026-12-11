@@ -32,7 +32,8 @@ To change a decision, add a new record that supersedes the old one and set the o
 | [0022](0022-emdash-renders-the-site-in-astro.md) | EmDash renders its own site in Astro with `@launch/ui`'s sections, on one Worker; seed as code, native previews, Access for the admin, a cron for scheduled publishing |
 | [0023](0023-approval-is-opt-in.md) | The MCP gateway applies writes by default; `APPROVAL_REQUIRED=true` makes one deployment hold them for Approval |
 | [0024](0024-emdash-seo-redirects-and-forms.md) | EmDash uses its built-in redirects and SEO (`<EmDashHead>`, sitemaps, robots.txt) and `@emdash-cms/plugin-forms` through a `form` section |
-| [0025](0025-npm-trusted-publishing.md) | Local verification and Workers Builds, with one manual GitHub Actions workflow that publishes the npm packages |
+| [0025](0025-npm-trusted-publishing.md) | Superseded by 0029 |
 | [0026](0026-emdash-news.md) | EmDash news: a `news` collection with `category` and `tag` taxonomies, one category per story, category images in `category_details`, and listing pages that load more through a public HTML fragment |
 | [0027](0027-emdash-connector.md) | The EmDash connector reads EmDash's REST API from an allowlist, as the editor, through a gateway auth provider that trusts the forwarded Access JWT only with the gateway proof; writes save drafts, create drafts and publish, on the `_rev` read |
 | [0028](0028-logs-as-tables-in-a-log-catalog.md) | Logs land as versioned Iceberg tables in one Log catalog per provision name, through Basin Pipelines; Workers keep no binding; Launch ships the tables and a read-only `logs` connector, not what they mean |
+| [0029](0029-one-approved-npm-release-run.md) | Local verification and Workers Builds; one GitHub Actions workflow, started by a version PR's merge, publishes every pending npm version through Trusted Publishing after one approval and tags each release |

@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-11-19. Supersedes [ADR 0004](0004-local-verification-and-workers-builds.md). Amended 2026-11-24 to publish every npm package through the workflow, not only the three `@patronage/launch-*` packages.
+Superseded by [ADR 0029](0029-one-approved-npm-release-run.md). Accepted, 2026-11-19. Supersedes [ADR 0004](0004-local-verification-and-workers-builds.md). Amended 2026-11-24 to publish every npm package through the workflow, not only the three `@patronage/launch-*` packages.
 
 ## Context
 
