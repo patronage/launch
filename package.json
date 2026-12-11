@@ -17,7 +17,7 @@
     "security:review": "node .deepsec/scripts/review.mjs",
     "security:scan": "node .deepsec/scripts/scan.mjs",
     "security:test": "node --test .deepsec/tests/*.test.mjs",
-    "test": "pnpm security:test && pnpm -r --if-present run test && node --test .agents/skills/launch-verify/scripts/verify.test.ts",
+    "test": "pnpm security:test && pnpm -r --if-present run test && node --test .agents/skills/launch-verify/scripts/verify.test.ts scripts/npm-release.test.mjs",
     "typecheck": "pnpm -r --if-present run typecheck",
     "verify": "pnpm deps:verify && pnpm lint && pnpm release:check && pnpm typecheck && pnpm test",
     "wp:release": "node wordpress-shared/plugin-release/release.ts"
