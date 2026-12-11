@@ -4,6 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /** What the script sends: a token, policy or application body. */
 interface SentBody {
+  destinations?: {
+    overrides?: { behavior: string; path_pattern: string }[];
+    uri?: string;
+  }[];
   domain?: string;
   name?: string;
 }
@@ -313,6 +317,63 @@ describe("provision-access script", () => {
     await expect(
       runScript(["--name", "Demo WordPress", "--service-token", "w"])
     ).rejects.toThrow("Pass --name and at least one --destination.");
+    expect(api.writes).toStrictEqual([]);
+  });
+
+  it("sends no public paths unless asked, so a re-run leaves destinations unchanged", async () => {
+    const api = fakeAccess();
+
+    await runScript(BASE_ARGS);
+
+    expect(api.apps[0]?.destinations).toStrictEqual([
+      { type: "public", uri: "cms.example.org" },
+    ]);
+    expect(JSON.stringify(api.apps[0])).not.toContain("overrides");
+  });
+
+  it("publishes only the fleet health paths for a headless WordPress host", async () => {
+    const api = fakeAccess();
+
+    await runScript([...BASE_ARGS, "--headless-wordpress"]);
+
+    expect(api.apps[0]?.destinations).toStrictEqual([
+      {
+        overrides: [
+          {
+            behavior: "public",
+            path_pattern: "/wp-json/patronage-fleet/v1/health",
+          },
+          {
+            behavior: "public",
+            path_pattern: "/wp-json/patronage-fleet/v1/health/",
+          },
+        ],
+        type: "public",
+        uri: "cms.example.org",
+      },
+    ]);
+  });
+
+  it("refuses a headless host that also lists other public paths", async () => {
+    const api = fakeAccess();
+
+    await expect(
+      runScript([
+        ...BASE_ARGS,
+        "--headless-wordpress",
+        "--public-path",
+        "/wp-cron.php",
+      ])
+    ).rejects.toThrow(/only the fleet health paths/u);
+    expect(api.writes).toStrictEqual([]);
+  });
+
+  it("refuses a public path that does not start with a slash, before any write", async () => {
+    const api = fakeAccess();
+
+    await expect(
+      runScript([...BASE_ARGS, "--public-path", "wp-cron.php"])
+    ).rejects.toThrow(/must start with \//u);
     expect(api.writes).toStrictEqual([]);
   });
 });

@@ -21,11 +21,28 @@ export interface PolicyBody {
   require: PolicyRule[];
 }
 
+/**
+ * A path that skips Access on a destination. Cloudflare's name is
+ * `DestinationOverride`. An exact pattern does not cover a trailing slash
+ * or any subpath.
+ */
+export interface DestinationOverride {
+  behavior: "public";
+  path_pattern: string;
+}
+
+export interface PublicDestination {
+  type: "public";
+  uri: string;
+  /** Present only when the application lists public paths. */
+  overrides?: DestinationOverride[];
+}
+
 export interface ApplicationBody {
   name: string;
   type: "self_hosted";
   domain: string;
-  destinations: { type: "public"; uri: string }[];
+  destinations: PublicDestination[];
   policies: { id: string; precedence: number }[];
   session_duration: string;
   app_launcher_visible: boolean;
@@ -308,8 +325,131 @@ export interface ApplicationSpec {
   name: string;
   /** Hostnames with optional paths, e.g. `cms.example.org` or `cms.example.org/admin`. */
   destinations: string[];
+  /**
+   * Paths that skip Access on every destination. Omit, or pass none, to send
+   * each destination as `{type: "public", uri}` with no `overrides` key.
+   * Each pattern is matched exactly: `/health` does not cover `/health/` or
+   * `/health/extra`. A trailing slash is its own pattern and must be listed
+   * beside the path without the slash.
+   */
+  publicPaths?: readonly string[];
   sessionDuration?: string;
 }
+
+/** Cloudflare rejects a public path pattern longer than this. */
+const PUBLIC_PATH_MAX_LENGTH = 512;
+
+/**
+ * Paths a headless WordPress host leaves public so an uptime check can call
+ * the fleet health route without a service token. WordPress strips a trailing
+ * slash before it matches the REST route, so both URLs run the same callback;
+ * Access does not, so both patterns are required. There is no wildcard: a
+ * subpath of the health route stays behind Access, as do `wp-cron.php` and
+ * Site Health.
+ */
+export const HEADLESS_WORDPRESS_PUBLIC_PATHS = [
+  "/wp-json/patronage-fleet/v1/health",
+  "/wp-json/patronage-fleet/v1/health/",
+] as const;
+
+/** Why `pattern` cannot be an Access public path, or undefined when it can. */
+export const publicPathError = (pattern: string): string | undefined => {
+  if (pattern.length === 0 || pattern.length > PUBLIC_PATH_MAX_LENGTH) {
+    return "A public path must be 1 to 512 characters.";
+  }
+
+  if (!pattern.startsWith("/")) {
+    return `Public path "${pattern}" must start with /.`;
+  }
+
+  if (pattern === "/") {
+    return 'Public path "/" would make the whole host public.';
+  }
+
+  if (/[\s?#\\%]/u.test(pattern) || pattern.includes("//")) {
+    return `Public path "${pattern}" must be one path, with no query, encoding or empty segment.`;
+  }
+
+  const segments = pattern.slice(1).split("/");
+  const trailingSlash = segments.at(-1) === "";
+  const body = trailingSlash ? segments.slice(0, -1) : segments;
+
+  if (body.length === 0 || body.some((segment) => segment.length === 0)) {
+    return `Public path "${pattern}" must be one path, with no query, encoding or empty segment.`;
+  }
+
+  if (body.some((segment) => segment === "." || segment === "..")) {
+    return `Public path "${pattern}" cannot contain . or .. segments.`;
+  }
+
+  if (body.some((segment) => segment.split("*").length > 2)) {
+    return `Public path "${pattern}" has more than one * in a path segment.`;
+  }
+
+  if (trailingSlash && body.some((segment) => segment.includes("*"))) {
+    return `Public path "${pattern}" mixes a wildcard with a trailing slash. List the slash path and the wildcard separately.`;
+  }
+
+  return undefined;
+};
+
+/**
+ * Why `patterns` cannot be the public paths on an application, or undefined
+ * when they can. A trailing slash does not match the path without it, so a
+ * pattern that ends in `/` has to be listed next to that exact path.
+ */
+export const publicPathsError = (
+  patterns: readonly string[]
+): string | undefined => {
+  const seen = new Set<string>();
+
+  for (const pattern of patterns) {
+    const error = publicPathError(pattern);
+
+    if (error) {
+      return error;
+    }
+
+    if (seen.has(pattern)) {
+      return `Public path "${pattern}" is listed more than once.`;
+    }
+
+    seen.add(pattern);
+  }
+
+  for (const pattern of patterns) {
+    if (!pattern.endsWith("/")) {
+      continue;
+    }
+
+    const exact = pattern.slice(0, -1);
+
+    if (!seen.has(exact)) {
+      return `Public path "${pattern}" does not match "${exact}". List "${exact}" as well, or omit the trailing slash.`;
+    }
+  }
+
+  return undefined;
+};
+
+const publicPathOverrides = (
+  patterns: readonly string[] | undefined
+): DestinationOverride[] | undefined => {
+  if (!patterns || patterns.length === 0) {
+    return undefined;
+  }
+
+  const error = publicPathsError(patterns);
+
+  if (error) {
+    throw new Error(error);
+  }
+
+  return patterns.map((path_pattern) => ({
+    behavior: "public",
+    path_pattern,
+  }));
+};
 
 export const applicationBody = (
   spec: ApplicationSpec,
@@ -323,9 +463,19 @@ export const applicationBody = (
     );
   }
 
+  const overrides = publicPathOverrides(spec.publicPaths);
+
   return {
     app_launcher_visible: false,
-    destinations: spec.destinations.map((uri) => ({ type: "public", uri })),
+    destinations: spec.destinations.map((uri) =>
+      overrides
+        ? {
+            overrides: overrides.map((override) => ({ ...override })),
+            type: "public",
+            uri,
+          }
+        : { type: "public", uri }
+    ),
     domain: primary,
     name: spec.name,
     policies: policyIds.map((id, index) => ({ id, precedence: index + 1 })),
@@ -397,6 +547,12 @@ export const provisionLockdown = async (
     throw new Error(
       "A lockdown needs at least one allowed email, email domain or service token."
     );
+  }
+
+  const pathsError = publicPathsError(spec.publicPaths ?? []);
+
+  if (pathsError) {
+    throw new Error(pathsError);
   }
 
   const serviceTokens = await Promise.all(

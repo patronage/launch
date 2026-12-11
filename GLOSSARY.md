@@ -36,6 +36,8 @@ The domain language for Launch: reference sites that run a CMS behind Cloudflare
 
 **Access lockdown**: Putting a CMS's admin and API behind a Cloudflare Access application so only the public Front-end is open. _Avoid_: Auth wall, SSO (for the whole pattern)
 
+**Public path override**: A path on an Access application's destination that skips Access, so a monitor can call it without a Service token. On a headless WordPress host the only ones are the fleet health route and its trailing-slash twin. _Avoid_: Bypass app, Bypass policy
+
 **Service token**: The Cloudflare Access credential a Front-end or MCP Worker uses to read from a locked CMS. It never maps to a CMS user, so it can only read. _Avoid_: API key, bot user
 
 **MCP gateway**: The one MCP Worker a site's team installs. It signs people in, lists the tools, applies writes as the signed-in person and logs every call. A site that needs it has the gateway hold writes for Approval. _Avoid_: MCP proxy, MCP plugin (for the Worker)

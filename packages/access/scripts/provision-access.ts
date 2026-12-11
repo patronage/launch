@@ -11,10 +11,19 @@
 // For Payload, lock only the admin and API paths and leave public pages open:
 //     --destination cms.example.org/admin --destination cms.example.org/api
 //
+// For a headless WordPress host, leave only the fleet health route public so
+// an uptime check needs no service token. This writes nothing until the
+// command is run against an account:
+//     --destination cms.example.org --headless-wordpress
+//
 // The token needs Access: Apps and Policies Edit, and Access: Service Tokens Edit.
 import { parseArgs } from "node:util";
 
-import { cloudflareClient, provisionLockdown } from "../src/cloudflare-api.ts";
+import {
+  HEADLESS_WORDPRESS_PUBLIC_PATHS,
+  cloudflareClient,
+  provisionLockdown,
+} from "../src/cloudflare-api.ts";
 import type {
   LockdownSpec,
   ServiceTokenResult,
@@ -26,7 +35,9 @@ const { values } = parseArgs({
     "allow-email-domain": { multiple: true, type: "string" },
     destination: { multiple: true, type: "string" },
     "dry-run": { type: "boolean" },
+    "headless-wordpress": { type: "boolean" },
     name: { type: "string" },
+    "public-path": { multiple: true, type: "string" },
     "service-token": { multiple: true, type: "string" },
     "session-duration": { type: "string" },
   },
@@ -43,6 +54,12 @@ if (!values.name || !values.destination?.length) {
   throw new Error("Pass --name and at least one --destination.");
 }
 
+if (values["headless-wordpress"] && (values["public-path"]?.length ?? 0) > 0) {
+  throw new Error(
+    "--headless-wordpress publishes only the fleet health paths. Drop --public-path, or list those paths yourself."
+  );
+}
+
 const spec: LockdownSpec = {
   allowEmailDomains: values["allow-email-domain"] ?? [],
   allowEmails: values["allow-email"] ?? [],
@@ -50,6 +67,14 @@ const spec: LockdownSpec = {
   name: values.name,
   serviceTokens: values["service-token"] ?? [],
 };
+
+const publicPaths = values["headless-wordpress"]
+  ? [...HEADLESS_WORDPRESS_PUBLIC_PATHS]
+  : (values["public-path"] ?? []);
+
+if (publicPaths.length > 0) {
+  spec.publicPaths = publicPaths;
+}
 
 if (values["session-duration"]) {
   spec.sessionDuration = values["session-duration"];
