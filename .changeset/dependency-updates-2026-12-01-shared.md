@@ -1,5 +1,4 @@
 ---
-"@patronage/access": patch
 "@patronage/mcp-core": patch
 "@patronage/mcp-emdash": patch
 "@patronage/mcp-wordpress": patch
