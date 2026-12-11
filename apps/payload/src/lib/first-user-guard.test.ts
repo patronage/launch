@@ -46,7 +46,7 @@ const serveAccessCerts = () => {
 };
 
 const accessToken = (claims: JWTPayload = {}) =>
-  new SignJWT({ email: EMAIL, sub: "access-subject", ...claims })
+  new SignJWT({ email: EMAIL, sub: "access-subject", type: "app", ...claims })
     .setProtectedHeader({ alg: "RS256", kid: "k" })
     .setIssuedAt()
     .setExpirationTime("5m")

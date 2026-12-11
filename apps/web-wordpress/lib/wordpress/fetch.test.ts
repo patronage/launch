@@ -29,6 +29,7 @@ describe("WordPress Access transport", () => {
       .setProtectedHeader({ alg: "RS256", kid: "test-key" })
       .setIssuer(issuer)
       .setAudience("preview-audience")
+      .setIssuedAt()
       .setExpirationTime("5m")
       .sign(keys.privateKey);
 
@@ -96,7 +97,11 @@ describe("WordPress Access transport", () => {
   });
 
   it("verifies an editor JWT, adds a gateway proof and keeps previews uncached", async () => {
-    const jwt = await token({ email: "editor@example.org", sub: "editor" });
+    const jwt = await token({
+      email: "editor@example.org",
+      sub: "editor",
+      type: "app",
+    });
 
     await wordpressFetch(graphqlUrl, { cache: "no-store" }, jwt);
 
@@ -119,7 +124,7 @@ describe("WordPress Access transport", () => {
   });
 
   it("does not let a service identity preview drafts", async () => {
-    const jwt = await token({ common_name: "service" });
+    const jwt = await token({ common_name: "service", sub: "", type: "app" });
 
     await expect(wordpressFetch(graphqlUrl, {}, jwt)).rejects.toThrow(
       "verified Access user"

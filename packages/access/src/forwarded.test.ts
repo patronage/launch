@@ -80,6 +80,7 @@ describe(verifyForwardedUser, () => {
     const headers = await forwarded({
       common_name: "client-id.access",
       email: undefined,
+      sub: "",
     });
 
     await expect(verifyForwardedUser(headers, config())).resolves.toStrictEqual(

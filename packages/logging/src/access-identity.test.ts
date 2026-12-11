@@ -10,7 +10,7 @@ const GATEWAY_AUD = "gateway-aud";
 const keys = await generateKeyPair("RS256");
 
 const token = (audience: string, claims: Record<string, string> = {}) =>
-  new SignJWT({ email: "editor@example.org", ...claims })
+  new SignJWT({ email: "editor@example.org", type: "app", ...claims })
     .setProtectedHeader({ alg: "RS256" })
     .setIssuer(TEAM)
     .setAudience(audience)

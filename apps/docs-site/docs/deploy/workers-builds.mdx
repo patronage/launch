@@ -32,6 +32,8 @@ To keep a Worker's request logs, set `WORKER_LOGPUSH=true` before running `build
 
 The same goes for the other settings an app reads at build time: `WORKER_NAME`, `WORKER_DOMAIN`, and the `ACCESS_*` values (Payload's `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` turn on its Access sign-in and let the deployed admin create its first user), and the WordPress front end's `VINEXT_KV_CACHE_ID`, the id of its ISR cache namespace on that account. Set them before running `builds:configure`, or later builds fall back to the defaults.
 
+`ACCESS_TEAM_DOMAIN` must be the full team domain, `https://<team>.cloudflareaccess.com`. `@patronage/access` refuses every Access token, as not configured, when it is anything else. The one exception is a loopback origin such as `http://127.0.0.1:<port>`, which local tests use for a stand-in Access server.
+
 ### Build variables live on the build configuration
 
 `builds:configure` copies the build variables onto the Worker's Builds configuration once, when it creates it. Changing your shell or `cloudflare.config.ts` afterwards does not reach it. When an app starts reading a new variable at build time, add it to the configuration, or every Builds deploy sets it blank:
