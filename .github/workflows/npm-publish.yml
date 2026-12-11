@@ -106,8 +106,6 @@ jobs:
           name: npm-release
           path: ${{ runner.temp }}/npm-release
       - name: Tag each version once npm serves it
-        env:
-          PUBLISH_RESULT: ${{ needs.publish.result }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

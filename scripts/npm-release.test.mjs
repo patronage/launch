@@ -91,7 +91,7 @@ describe("npm release plan", () => {
     );
   });
 
-  it("reads the packages pending changesets name", () => {
+  it("reads the packages pending changesets name", async () => {
     const root = mkdtempSync(path.join(tmpdir(), "npm-release-"));
 
     mkdirSync(path.join(root, ".changeset"));
@@ -101,13 +101,23 @@ describe("npm release plan", () => {
       '---\n"@patronage/mcp-core": minor\n\'@patronage/access\': patch\n---\n\nText: "@patronage/other": no\n'
     );
     writeFileSync(
+      path.join(root, ".changeset", "windows.md"),
+      '---\r\n"@patronage/logging": patch\r\n---\r\n\r\nWindows line endings.\r\n'
+    );
+    writeFileSync(
+      path.join(root, ".changeset", "flow.md"),
+      '---\n{ "@patronage/mcp-wordpress": patch }\n---\n\nOne line.\n'
+    );
+    writeFileSync(
       path.join(root, ".changeset", "empty.md"),
       "---\n---\n\nNo release needed.\n"
     );
 
-    assert.deepEqual([...pendingChangesets(root)].toSorted(), [
+    assert.deepEqual([...(await pendingChangesets(root))].toSorted(), [
       "@patronage/access",
+      "@patronage/logging",
       "@patronage/mcp-core",
+      "@patronage/mcp-wordpress",
     ]);
   });
 

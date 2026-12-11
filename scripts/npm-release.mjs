@@ -81,8 +81,13 @@ export const dependencyOrder = (packages) => {
   return ordered;
 };
 
-/** The package names the pending changesets in `.changeset/` would bump. */
-export const pendingChangesets = (root) => {
+/**
+ * The package names the pending changesets in `.changeset/` would bump, read
+ * with Changesets' own parser. Imported here, not at the top, because the
+ * publish and tag jobs run this script without installing dependencies.
+ */
+export const pendingChangesets = async (root) => {
+  const { default: parseChangeset } = await import("@changesets/parse");
   const dir = path.join(root, ".changeset");
   const names = new Set();
 
@@ -91,17 +96,12 @@ export const pendingChangesets = (root) => {
       continue;
     }
 
-    const front = /^---\n(?<body>[\s\S]*?)\n---/u.exec(
+    const { releases } = parseChangeset(
       readFileSync(path.join(dir, file), "utf-8")
     );
 
-    for (const line of front?.groups?.body.split("\n") ?? []) {
-      const name = /^\s*["']?(?<name>@[^"':]+)["']?\s*:/u.exec(line)?.groups
-        ?.name;
-
-      if (name) {
-        names.add(name);
-      }
+    for (const { name } of releases) {
+      names.add(name);
     }
   }
 
@@ -180,7 +180,7 @@ const plan = async (root, outDir) => {
   const { firstPublish, pending, release } = classify(
     packages,
     npmVersions,
-    pendingChangesets(root)
+    await pendingChangesets(root)
   );
 
   const batch = new Map(release.map(({ pkg }) => [pkg.name, pkg.version]));
@@ -318,17 +318,29 @@ const publish = async (dir) => {
 
 const sleep = (ms) => setTimeout(ms);
 
-/** Waits up to ten minutes for npm to serve a version it accepted. */
-const waitForNpm = async (name, version) => {
+/**
+ * Polls npm for up to ten minutes and returns the `name@version`s it serves.
+ * npm can take minutes to list a version it accepted, so a single check
+ * would miss one that did publish.
+ */
+const servedByNpm = async (entries) => {
+  const served = new Set();
+
   for (let attempt = 0; attempt < 40; attempt += 1) {
-    if (await isOnNpm(name, version)) {
-      return;
+    for (const { name, version } of entries) {
+      if (!served.has(`${name}@${version}`) && (await isOnNpm(name, version))) {
+        served.add(`${name}@${version}`);
+      }
+    }
+
+    if (served.size === entries.length) {
+      break;
     }
 
     await sleep(15_000);
   }
 
-  throw new Error(`${name}@${version} is still not on npm`);
+  return served;
 };
 
 const git = (...args) => execFileSync("git", args, { stdio: "inherit" });
@@ -340,16 +352,18 @@ const git = (...args) => execFileSync("git", args, { stdio: "inherit" });
  */
 const tag = async (dir) => {
   const sha = process.env.GITHUB_SHA;
-  // After a failed publish job, tag only what reached npm.
-  const published = process.env.PUBLISH_RESULT === "success";
+  const entries = readManifest(dir);
+  // Waits for every version, even after a failed publish job, because npm
+  // may have accepted some of them before it failed.
+  const served = await servedByNpm(entries);
+  const missing = [];
 
-  for (const { name, version } of readManifest(dir)) {
+  for (const { name, version } of entries) {
     const tagName = `${name}@${version}`;
 
-    if (published) {
-      await waitForNpm(name, version);
-    } else if (!(await isOnNpm(name, version))) {
+    if (!served.has(tagName)) {
       console.log(`${tagName} is not on npm; not tagging it`);
+      missing.push(tagName);
       continue;
     }
 
@@ -370,6 +384,10 @@ const tag = async (dir) => {
 
     git("tag", "-a", tagName, "-m", tagName, sha);
     git("push", "origin", `refs/tags/${tagName}`);
+  }
+
+  if (missing.length > 0) {
+    throw new Error(`Not on npm, so not tagged: ${missing.join(", ")}`);
   }
 };
 
