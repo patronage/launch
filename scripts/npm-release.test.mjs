@@ -1,8 +1,16 @@
 import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 /* oxlint-disable vitest/no-import-node-test, vitest/prefer-importing-vitest-globals */
 import { describe, it } from "node:test";
 
-import { classify, dependencyOrder, publicPackages } from "./npm-release.mjs";
+import {
+  classify,
+  dependencyOrder,
+  pendingChangesets,
+  publicPackages,
+} from "./npm-release.mjs";
 
 const entry = (name, version, deps = {}) => ({
   dir: `packages/${name}`,
@@ -61,6 +69,46 @@ describe("npm release plan", () => {
       firstPublish.map(({ pkg }) => pkg.name),
       ["@patronage/mcp-logs"]
     );
+  });
+
+  it("holds back a version whose changesets are still pending", () => {
+    const { pending, release } = classify(
+      [entry("mcp-payload", "0.3.1"), entry("access", "0.3.2")],
+      new Map([
+        ["@patronage/mcp-payload", new Set(["0.3.0"])],
+        ["@patronage/access", new Set(["0.3.1"])],
+      ]),
+      new Set(["@patronage/mcp-payload"])
+    );
+
+    assert.deepEqual(
+      release.map(({ pkg }) => pkg.name),
+      ["@patronage/access"]
+    );
+    assert.deepEqual(
+      pending.map(({ pkg }) => pkg.name),
+      ["@patronage/mcp-payload"]
+    );
+  });
+
+  it("reads the packages pending changesets name", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "npm-release-"));
+
+    mkdirSync(path.join(root, ".changeset"));
+    writeFileSync(path.join(root, ".changeset", "README.md"), "# Changesets\n");
+    writeFileSync(
+      path.join(root, ".changeset", "one.md"),
+      '---\n"@patronage/mcp-core": minor\n\'@patronage/access\': patch\n---\n\nText: "@patronage/other": no\n'
+    );
+    writeFileSync(
+      path.join(root, ".changeset", "empty.md"),
+      "---\n---\n\nNo release needed.\n"
+    );
+
+    assert.deepEqual([...pendingChangesets(root)].toSorted(), [
+      "@patronage/access",
+      "@patronage/mcp-core",
+    ]);
   });
 
   it("finds this repository's public packages", () => {

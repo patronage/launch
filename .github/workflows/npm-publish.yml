@@ -87,7 +87,9 @@ jobs:
           node scripts/npm-release.mjs publish "$RUNNER_TEMP/npm-release"
 
   tag:
-    needs: publish
+    # Runs after a failed publish too, to tag whatever did reach npm.
+    if: ${{ !cancelled() && needs.prepare.outputs.count != '0' && needs.publish.result != 'skipped' }}
+    needs: [prepare, publish]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -104,6 +106,8 @@ jobs:
           name: npm-release
           path: ${{ runner.temp }}/npm-release
       - name: Tag each version once npm serves it
+        env:
+          PUBLISH_RESULT: ${{ needs.publish.result }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

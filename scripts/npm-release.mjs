@@ -81,14 +81,43 @@ export const dependencyOrder = (packages) => {
   return ordered;
 };
 
+/** The package names the pending changesets in `.changeset/` would bump. */
+export const pendingChangesets = (root) => {
+  const dir = path.join(root, ".changeset");
+  const names = new Set();
+
+  for (const file of readdirSync(dir)) {
+    if (!file.endsWith(".md") || file === "README.md") {
+      continue;
+    }
+
+    const front = /^---\n(?<body>[\s\S]*?)\n---/u.exec(
+      readFileSync(path.join(dir, file), "utf-8")
+    );
+
+    for (const line of front?.groups?.body.split("\n") ?? []) {
+      const name = /^\s*["']?(?<name>@[^"':]+)["']?\s*:/u.exec(line)?.groups
+        ?.name;
+
+      if (name) {
+        names.add(name);
+      }
+    }
+  }
+
+  return names;
+};
+
 /**
  * Splits packages by what npm already has: `release` (a new version of a
- * package npm knows), `firstPublish` (npm has never seen it) and the rest,
- * which are already published.
+ * package npm knows), `firstPublish` (npm has never seen it), `pending` (a
+ * version npm lacks that still has changesets waiting, so main's code no
+ * longer matches it) and the rest, which are already published.
  */
-export const classify = (packages, npmVersions) => {
+export const classify = (packages, npmVersions, pending = new Set()) => {
   const release = [];
   const firstPublish = [];
+  const held = [];
 
   for (const entry of packages) {
     const versions = npmVersions.get(entry.pkg.name);
@@ -99,12 +128,16 @@ export const classify = (packages, npmVersions) => {
 
     if (versions === null) {
       firstPublish.push(entry);
-    } else if (!versions.has(entry.pkg.version)) {
+    } else if (versions.has(entry.pkg.version)) {
+      continue;
+    } else if (pending.has(entry.pkg.name)) {
+      held.push(entry);
+    } else {
       release.push(entry);
     }
   }
 
-  return { firstPublish, release: dependencyOrder(release) };
+  return { firstPublish, pending: held, release: dependencyOrder(release) };
 };
 
 /** The versions npm has for a package, or null when npm has never seen it. */
@@ -144,7 +177,12 @@ const plan = async (root, outDir) => {
     npmVersions.set(pkg.name, await fetchNpmVersions(pkg.name));
   }
 
-  const { firstPublish, release } = classify(packages, npmVersions);
+  const { firstPublish, pending, release } = classify(
+    packages,
+    npmVersions,
+    pendingChangesets(root)
+  );
+
   const batch = new Map(release.map(({ pkg }) => [pkg.name, pkg.version]));
   const entries = [];
 
@@ -204,15 +242,16 @@ const plan = async (root, outDir) => {
     `${JSON.stringify(entries, null, 2)}\n`
   );
 
-  const lines = [
-    "## npm release",
-    "",
+  const lines =
     entries.length > 0
-      ? "Approving the `npm-release` environment publishes, in this order:"
-      : "Nothing to publish: every public package's version is already on npm.",
-    "",
-    ...entries.map(({ name, version }) => `- \`${name}@${version}\``),
-  ];
+      ? [
+          "## npm release",
+          "",
+          "Approving the `npm-release` environment publishes, in this order:",
+          "",
+          ...entries.map(({ name, version }) => `- \`${name}@${version}\``),
+        ]
+      : ["## npm release", "", "Nothing to publish."];
 
   if (firstPublish.length > 0) {
     lines.push(
@@ -220,6 +259,15 @@ const plan = async (root, outDir) => {
       "Left out, because npm has never seen them (publish their first version by hand):",
       "",
       ...firstPublish.map(({ pkg }) => `- \`${pkg.name}@${pkg.version}\``)
+    );
+  }
+
+  if (pending.length > 0) {
+    lines.push(
+      "",
+      "Held back, because changesets for them are still pending, so main no longer matches that version (run `pnpm changeset version` first):",
+      "",
+      ...pending.map(({ pkg }) => `- \`${pkg.name}@${pkg.version}\``)
     );
   }
 
@@ -291,11 +339,36 @@ const git = (...args) => execFileSync("git", args, { stdio: "inherit" });
  * cannot write to the repository.
  */
 const tag = async (dir) => {
+  const sha = process.env.GITHUB_SHA;
+  // After a failed publish job, tag only what reached npm.
+  const published = process.env.PUBLISH_RESULT === "success";
+
   for (const { name, version } of readManifest(dir)) {
     const tagName = `${name}@${version}`;
 
-    await waitForNpm(name, version);
-    git("tag", "-a", tagName, "-m", tagName, process.env.GITHUB_SHA);
+    if (published) {
+      await waitForNpm(name, version);
+    } else if (!(await isOnNpm(name, version))) {
+      console.log(`${tagName} is not on npm; not tagging it`);
+      continue;
+    }
+
+    const remote = execFileSync(
+      "git",
+      ["ls-remote", "origin", `refs/tags/${tagName}^{}`],
+      { encoding: "utf-8" }
+    ).trim();
+
+    if (remote) {
+      if (remote.split(/\s/u)[0] !== sha) {
+        throw new Error(`${tagName} already points at another commit`);
+      }
+
+      console.log(`${tagName} is already tagged`);
+      continue;
+    }
+
+    git("tag", "-a", tagName, "-m", tagName, sha);
     git("push", "origin", `refs/tags/${tagName}`);
   }
 };
