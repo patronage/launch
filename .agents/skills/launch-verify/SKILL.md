@@ -102,22 +102,13 @@ On a fresh database without the seed, Payload's `/` lists pages instead of rende
 
 ## Drive
 
-Read [features/README.md](features/README.md), then the matching feature file. Scripted drives:
+Choose the affected paths from the [feature map](features/README.md) and the matching feature file. Use the surface table above or `verify.ts --help` for the available drives. For example, after `launch mcp --emdash` run
 
 ```bash
-node .agents/skills/launch-verify/scripts/verify.ts drive payload pages
-node .agents/skills/launch-verify/scripts/verify.ts drive payload apply-form
-node .agents/skills/launch-verify/scripts/verify.ts drive payload seo
-node .agents/skills/launch-verify/scripts/verify.ts drive web-wordpress pages
-node .agents/skills/launch-verify/scripts/verify.ts drive mcp payload-draft
-node .agents/skills/launch-verify/scripts/verify.ts drive mcp payload-global
-node .agents/skills/launch-verify/scripts/verify.ts drive mcp payload-locales   # after launch mcp --locales
-node .agents/skills/launch-verify/scripts/verify.ts drive mcp payload-restore
-node .agents/skills/launch-verify/scripts/verify.ts drive mcp payload-rows
-node .agents/skills/launch-verify/scripts/verify.ts drive mcp payload-trash
-node .agents/skills/launch-verify/scripts/verify.ts drive mcp payload-unpublish
-node .agents/skills/launch-verify/scripts/verify.ts drive mcp payload-upload
+node .agents/skills/launch-verify/scripts/verify.ts drive mcp emdash-draft
 ```
+
+Compare the result with the expected state in the feature file. If they differ, check the transcript, server log and any write receipt before changing the implementation or the expectation. Retry locally and report any path that remains unverified.
 
 Drives use the repo's own Playwright (`apps/payload`'s dependency, the one `pnpm --filter payload smoke` uses), headless Chromium at 1280×900, and wait for `networkidle` before typing, because vinext hydrates after the first paint. Install Chromium once with `pnpm --filter payload exec playwright install chromium`, or set `VERIFY_CHROMIUM` to a Chromium binary.
 
@@ -137,7 +128,7 @@ Each `drive` or `capture` writes to `.agents/skills/launch-verify/evidence/<utc-
 - `NN-<step>.png`: numbered full-page screenshots of each action and its result;
 - `page.html` and `response.json`, from `capture`: the status, final URL, headers and checkout SHA;
 - `form-submissions.json`, from `apply-form`: the stored submission, read back as the local admin;
-- `run.json`, from `payload-draft`, `payload-rows` and `payload-upload` (`change-run.json` and `restore-run.json` from `payload-global`; `draft-run.json`, `unpublish-run.json` and `republish-run.json` from `payload-unpublish`; `draft-run.json`, `restore-run.json`, `restore-publish-run.json` and `put-back-run.json` from `payload-restore`; `trash-run.json`, `restore-draft-run.json`, `trash-again-run.json` and `restore-publish-run.json` from `payload-trash`; `es-draft-run.json`, `es-publish-run.json`, `es-shared-draft-run.json`, `es-unpublish-run.json` and `put-back-run.json` from `payload-locales`): the gateway's receipt for the approved write, as `get_run` reports it;
+- [MCP gateway receipts](features/mcp-gateway.md) for approved writes, as reported by `get_run`. Match each receipt to its approval and check the resulting CMS and public state against the feature file.
 - `server-log.txt`: the Worker's log lines during the run, which include each request's evlog wide event with `upstream.d1` or `upstream.wordpress` timings. The `cache` field (vinext's HIT, STALE or MISS) only appears on ISR pages served by a build (`vite preview`) or a deployed Worker. Under the web-wordpress `vite dev` surface and on Payload's `no-store` pages, it never appears. Events say `environment: 'production'` even locally.
 
 Look at each screenshot against its transcript line before calling a run good. A form drive passes only when the POST succeeded, the confirmation showed, and the row came back from the API.
