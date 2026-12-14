@@ -1,5 +1,13 @@
 # @patronage/launch-wpgraphql
 
+## 0.1.3
+
+### Patch Changes
+
+- Updated dependencies [f0eb5d1]
+- Updated dependencies [942697f]
+  - @patronage/launch-logging@0.4.0
+
 ## 0.1.2
 
 ### Patch Changes

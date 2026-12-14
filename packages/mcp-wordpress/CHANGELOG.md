@@ -1,5 +1,16 @@
 # @patronage/mcp-wordpress
 
+## 0.3.3
+
+### Patch Changes
+
+- f0eb5d1: Updated dependencies to their latest minor and patch releases.
+- Updated dependencies [f0eb5d1]
+- Updated dependencies [f0eb5d1]
+- Updated dependencies [942697f]
+- Updated dependencies [942697f]
+  - @patronage/mcp-core@0.4.0
+
 ## 0.3.2
 
 ### Patch Changes
