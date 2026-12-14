@@ -1,5 +1,17 @@
 # @patronage/mcp-payload
 
+## 0.3.2
+
+### Patch Changes
+
+- 942697f: A JSON-RPC error from Payload's MCP endpoint is logged as a failed upstream request (`errorCode` `jsonrpc_<code>`) instead of a success. "Method not found", which Payload answers when it signed the gateway's request in as no one, now says to check the editor's Payload user and the gateway's Access audience and proof secret.
+- fb8d133: Updated dependencies to their latest minor and patch releases.
+- Updated dependencies [f0eb5d1]
+- Updated dependencies [f0eb5d1]
+- Updated dependencies [942697f]
+- Updated dependencies [942697f]
+  - @patronage/mcp-core@0.4.0
+
 ## 0.3.1
 
 ### Patch Changes

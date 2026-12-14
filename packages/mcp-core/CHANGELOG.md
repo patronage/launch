@@ -1,5 +1,17 @@
 # @patronage/mcp-core
 
+## 0.4.0
+
+### Minor Changes
+
+- 942697f: Each wide event names the connector or connectors a call used in `mcp.connector` (sorted and comma-joined, as in `logs,wp`), and its top-level `environment` comes from `DEPLOYMENT_ENVIRONMENT` when set. `recordConnectorRequest` lets a connector that signs with the deployment's own token, such as `logs`, record its request beside CMS traffic.
+
+### Patch Changes
+
+- f0eb5d1: Updated dependencies to their latest minor and patch releases.
+- f0eb5d1: Upgraded `agents` to 0.34.1 and the MCP TypeScript SDK (`@modelcontextprotocol/server` and `client`) to 2.4.0, which `agents` now pins.
+- 942697f: An `execute` call whose script failed now sets `mcp.outcome` to `error` (the run's detail stays in `run.status`), so reports that count failed calls by outcome see it. `markLastUpstreamFailed` marks the request just recorded as failed, for an upstream that answers an error inside a 2xx body.
+
 ## 0.3.1
 
 ### Patch Changes
