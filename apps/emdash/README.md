@@ -4,7 +4,7 @@ A Launch site on [EmDash](https://github.com/emdash-cms/emdash), Cloudflare's As
 
 ```sh
 pnpm --filter @launch/emdash dev      # http://localhost:4321, local D1, R2 and KV (runs in the background)
-pnpm --filter @launch/emdash setup    # once, with dev running: applies the seed and creates the demo form
+pnpm --filter @launch/emdash run setup  # once, with dev running: applies the seed and creates the demo form
 pnpm exec astro dev stop              # from this folder, to stop the dev server
 ```
 
