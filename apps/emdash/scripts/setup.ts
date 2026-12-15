@@ -8,8 +8,8 @@
  * 3. Dates the demo news stories (seed/news-dates.ts). EmDash's seed stamps
  *    every entry with the time it is applied.
  *
- * The bypass answers 403 outside `astro dev`, so this cannot touch a deployed
- * site. Run it again any time.
+ * Builds leave the bypass out (EmDash 1.8 answers 404 there), so this cannot
+ * touch a deployed site. Run it again any time.
  */
 import { demoForm } from "../seed/form.ts";
 import { newsDates } from "../seed/news-dates.ts";
