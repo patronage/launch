@@ -11,7 +11,7 @@
     "secrets": "node scripts/secrets.mjs",
     "seed:write": "node seed/build.ts",
     "setup": "node scripts/setup.ts",
-    "test": "node seed/build.ts --check",
+    "test": "node seed/build.ts --check && vitest run",
     "typecheck": "cf workers types && astro sync && tsc --noEmit"
   },
   "dependencies": {
@@ -36,7 +36,8 @@
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
-    "cf": "1.0.0-rc.7"
+    "cf": "1.0.0-rc.7",
+    "vitest": "catalog:"
   },
   "emdash": {
     "seed": "seed/seed.json"
