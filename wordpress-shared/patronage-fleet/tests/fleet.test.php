@@ -35,6 +35,12 @@ function add_action(string $hook, callable|string $callback, int $priority = 10,
   global $test_actions;
   $test_actions[$hook][] = $callback;
 }
+/** @var array<string, callable[]> */
+$test_filters = [];
+function add_filter(string $hook, callable|string $callback, int $priority = 10, int $accepted_args = 1): void {
+  global $test_filters;
+  $test_filters[$hook][] = $callback;
+}
 function do_test_action(string $hook): void {
   global $test_actions;
   foreach ($test_actions[$hook] ?? [] as $callback) {
@@ -301,6 +307,18 @@ $wpdb->up = false;
 $down = patronage_fleet_health();
 check('the health check answers 503 when the database does not', [$down->status, json_encode($down->data)], [503, '{"status":"database unavailable"}']);
 $wpdb->up = true;
+
+$public_paths = patronage_fleet_origin_public_paths(['/already']);
+check(
+  'the origin guard is asked to open only the health route and its trailing slash',
+  $public_paths,
+  ['/already', '/wp-json/patronage-fleet/v1/health', '/wp-json/patronage-fleet/v1/health/'],
+);
+check(
+  'a non-array filter value still opens only the health paths',
+  patronage_fleet_origin_public_paths('nope'),
+  ['/wp-json/patronage-fleet/v1/health', '/wp-json/patronage-fleet/v1/health/'],
+);
 
 if ($keys === null) {
   echo "\nnote  PHP's sodium extension is missing: the signed report is not checked\n";

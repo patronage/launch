@@ -18,7 +18,9 @@ Two layers. The Access service token, shared by all sites, gets a request to Fle
 
 ## Uptime checks
 
-The health route is public by design: it proves PHP ran, WordPress loaded and the database answered, and reports no versions or settings. It answers outside production too. Where Cloudflare Access protects only `wp-login.php` and `wp-admin`, monitors reach it; where Access or Patronage Access's origin guard covers the whole hostname, as on Launch's headless CMS, a monitor needs an Access service token.
+The health route is public by design: it proves PHP ran, WordPress loaded and the database answered, and reports no versions or settings. It answers outside production too. Where Cloudflare Access protects only `wp-login.php` and `wp-admin`, monitors reach it on the public hostname.
+
+Where Access covers the whole hostname, as on Launch's headless CMS, the lockdown lists `HEADLESS_WORDPRESS_PUBLIC_PATHS` from `@patronage/access/cloudflare` (the provision script's `--headless-wordpress`): `/wp-json/patronage-fleet/v1/health` and `/wp-json/patronage-fleet/v1/health/`. A matching request skips Access, so a monitor does not send a service token. WordPress serves both URLs; Access treats them as different paths, which is why both are listed, and nothing under that path is public. The origin guard allows GET and HEAD of those two paths through without a JWT and still rejects every other web request. `wp-cron.php` and Site Health stay behind Access; set `DISABLE_WP_CRON` and run cron from the system scheduler. The paths stay closed until that config is applied to the Access application, in the dashboard or with the script. The report's service token is unchanged: it authenticates the outbound report to Fleet, not this health check.
 
 ## Commands
 
