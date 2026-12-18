@@ -57,6 +57,14 @@ const gatewayAud = process.env.ACCESS_GATEWAY_AUD;
 
 if (teamDomain) {
   cms.auth = access({ audienceEnvVar: "ACCESS_AUD", teamDomain });
+  // Logout would otherwise sign the editor straight back in, since Access
+  // still holds their session. This runs ahead of EmDash's auth and holds
+  // sign-in back for an hour after a logout; see src/auth/access-logout.ts.
+  cms.middleware = {
+    outer: fileURLToPath(
+      new URL("src/auth/access-logout-middleware.ts", import.meta.url)
+    ),
+  };
 
   if (gatewayAud) {
     cms.auth = {

@@ -14,7 +14,7 @@ description: EmDash, Cloudflare's CMS, rendering a Launch site in Astro with the
 | Storage | D1 for content, R2 for media, served publicly at `/media/*` |
 | Publishing | Edits show once published; a cron trigger publishes scheduled entries |
 | Preview | EmDash's signed `_preview` link shows that one entry's draft, uncached |
-| Sign-in | Cloudflare Access on `/_emdash/*`, through EmDash's `access()` auth; the site stays public |
+| Sign-in | Cloudflare Access on `/_emdash/*`, through EmDash's `access()` auth; the site stays public. **Log out** ends the EmDash session and shows a signed-out page for an hour, with a **Sign in with Access** button, as in WordPress and Payload. To end the Access session itself, visit `/cdn-cgi/access/logout` |
 | Redirects | EmDash's own: exact and pattern rules, 301s on slug changes, a 404 log |
 | SEO | Each entry's SEO panel, `<EmDashHead>` meta and JSON-LD, `/sitemap.xml` and `/robots.txt` |
 | News | Stories at `/news/{slug}`, with category and tag archives at `/news/category/{slug}` and `/news/tag/{slug}`. Listings page at `/page/{n}`; "Older stories" loads the next page's cards in place from the same URL with `?fragment=cards` |
