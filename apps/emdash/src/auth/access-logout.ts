@@ -24,10 +24,28 @@ export const ACCESS_SIGN_IN_PATH = "/_emdash/access-sign-in";
 
 const LOGOUT_PATH = "/_emdash/api/auth/logout";
 const ADMIN_PATH = "/_emdash/admin";
+const OAUTH_PATH = "/_emdash/oauth";
 const API_PREFIX = "/_emdash/api/";
 
 /** The header Access adds to every request it lets through. */
 const ACCESS_ASSERTION = "cf-access-jwt-assertion";
+
+/**
+ * Headers that carry an explicit credential: an EmDash API token, or an
+ * Access JWT or service token sent by a script rather than a browser. Such
+ * calls aren't the browser session that logged out, so the hold skips them.
+ */
+const TOKEN_HEADERS = [
+  "authorization",
+  "cf-access-token",
+  "cf-access-client-id",
+];
+
+const hasExplicitToken = (headers: Headers): boolean =>
+  TOKEN_HEADERS.some((name) => headers.has(name));
+
+const under = (pathname: string, prefix: string): boolean =>
+  pathname === prefix || pathname.startsWith(`${prefix}/`);
 
 const NO_STORE = "no-store";
 
@@ -183,16 +201,19 @@ export const handleAccessLogout = (
     return next();
   }
 
-  if (pathname === ADMIN_PATH || pathname.startsWith(`${ADMIN_PATH}/`)) {
+  // The OAuth consent page signs the editor in through Access too, so it
+  // shows the signed-out page like the admin does.
+  if (under(pathname, ADMIN_PATH) || under(pathname, OAUTH_PATH)) {
     return Promise.resolve(signedOut());
   }
 
-  // Only calls that came through Access: /media/* and /forms/submit rewrite
-  // to public EmDash routes, and those must keep working for a signed-out
-  // editor browsing the site.
+  // Only browser calls that came through Access: /media/* and /forms/submit
+  // rewrite to public EmDash routes, and those must keep working for a
+  // signed-out editor browsing the site.
   if (
     pathname.startsWith(API_PREFIX) &&
-    request.headers.has(ACCESS_ASSERTION)
+    request.headers.has(ACCESS_ASSERTION) &&
+    !hasExplicitToken(request.headers)
   ) {
     return Promise.resolve(signedOutApi());
   }

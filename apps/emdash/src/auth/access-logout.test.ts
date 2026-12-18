@@ -101,19 +101,20 @@ describe(handleAccessLogout, () => {
     expect(calls).toBe(1);
   });
 
-  it.each(["/_emdash/admin", "/_emdash/admin/login"])(
-    "shows the signed-out page on %s while held",
-    async (path) => {
-      const { calls, response } = await run(path, {
-        headers: { cookie: HELD },
-      });
+  it.each([
+    "/_emdash/admin",
+    "/_emdash/admin/login",
+    "/_emdash/oauth/authorize",
+  ])("shows the signed-out page on %s while held", async (path) => {
+    const { calls, response } = await run(path, {
+      headers: { cookie: HELD },
+    });
 
-      expect(calls).toBe(0);
-      expect(response.status).toBe(200);
-      expect(response.headers.get("cache-control")).toBe("no-store");
-      await expect(response.text()).resolves.toContain(ACCESS_SIGN_IN_PATH);
-    }
-  );
+    expect(calls).toBe(0);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    await expect(response.text()).resolves.toContain(ACCESS_SIGN_IN_PATH);
+  });
 
   it("refuses the admin API while held", async () => {
     const { calls, response } = await run("/_emdash/api/content/pages", {
@@ -123,6 +124,21 @@ describe(handleAccessLogout, () => {
     expect(calls).toBe(0);
     expect(response.status).toBe(401);
   });
+
+  it.each(["authorization", "cf-access-token", "cf-access-client-id"])(
+    "lets an API call with %s through while held",
+    async (header) => {
+      const { calls } = await run("/_emdash/api/content/pages", {
+        headers: {
+          "cf-access-jwt-assertion": "jwt",
+          cookie: HELD,
+          [header]: "token",
+        },
+      });
+
+      expect(calls).toBe(1);
+    }
+  );
 
   it("keeps public media and form rewrites working while held", async () => {
     const { calls } = await run("/_emdash/api/media/file/photo.jpg", {
