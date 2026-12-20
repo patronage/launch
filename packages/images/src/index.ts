@@ -266,6 +266,88 @@ export const imageSrcset = (
   return candidates.join(", ");
 };
 
+/** The pixel densities {@link imageDensitySrcset} offers. Past 2x the extra detail is very hard to see. */
+export const IMAGE_DENSITIES = [1, 1.5, 2] as const;
+
+/** Each route width an original can use, with the width the browser actually gets from it. */
+const servedSteps = (
+  src: string,
+  width?: number,
+  height?: number
+): { served: number; step: number }[] => {
+  const ratio = parseRatio(
+    new URL(src, "https://route.invalid").searchParams.get(RATIO_PARAM)
+  );
+
+  if (ratio) {
+    return cropWidths(cropLimit(ratio, width, height)).map((step) => ({
+      served: step,
+      step,
+    }));
+  }
+
+  const steps: { served: number; step: number }[] = [];
+
+  for (const step of IMAGE_WIDTHS) {
+    steps.push({ served: width ? Math.min(step, width) : step, step });
+
+    if (width && width <= step) {
+      break;
+    }
+  }
+
+  return steps;
+};
+
+/**
+ * A density `srcset` (`1x`, `1.5x`, `2x`) for an image on the image route
+ * drawn at a fixed CSS width, `renderedWidth`. Each candidate uses the
+ * narrowest route width that covers it, and a width already offered for a
+ * lower density is dropped, so a 2.625x phone gets the 2x file rather than
+ * one sized for its full pixel ratio. Put it on an `<img>` without `sizes`.
+ *
+ * Like {@link imageSrcset}, pass the original's `width` and `height` so it
+ * never offers a width the original (or a crop of it) can't fill, and it is
+ * undefined for files the route doesn't resize. For an image that stretches
+ * with the layout, use `imageSrcset` with `sizes` instead.
+ */
+export const imageDensitySrcset = (
+  src: string,
+  renderedWidth: number,
+  width?: number,
+  height?: number
+): string | undefined => {
+  if (
+    !(
+      src.startsWith(`${IMAGE_ROUTE}/`) &&
+      RASTER_FILE.test(src) &&
+      Number.isFinite(renderedWidth) &&
+      renderedWidth > 0
+    )
+  ) {
+    return undefined;
+  }
+
+  const separator = src.includes("?") ? "&" : "?";
+  const steps = servedSteps(src, width, height);
+  const offered = new Set<number>();
+  const candidates: string[] = [];
+
+  for (const density of IMAGE_DENSITIES) {
+    const needed = Math.ceil(renderedWidth * density);
+
+    const { step } =
+      steps.find(({ served }) => served >= needed) ?? steps.at(-1) ?? {};
+
+    if (step !== undefined && !offered.has(step)) {
+      offered.add(step);
+      candidates.push(`${src}${separator}${WIDTH_PARAM}=${step} ${density}x`);
+    }
+  }
+
+  return candidates.join(", ");
+};
+
 /** File names the media route serves unresized: SVG and PDF. */
 const PASSTHROUGH_FILE = /\.(?:pdf|svg)(?:[?#]|$)/iu;
 
