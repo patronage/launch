@@ -148,7 +148,9 @@ describe("WordPress Access transport", () => {
     vi.stubEnv("WORDPRESS_ACCESS_CLIENT_SECRET", "");
     await wordpressFetch(graphqlUrl);
 
-    expect(fetchMock).toHaveBeenCalledWith(graphqlUrl, {});
+    expect(fetchMock).toHaveBeenCalledWith(graphqlUrl, {
+      signal: expect.any(AbortSignal),
+    });
   });
 
   it("surfaces an Access login redirect instead of treating HTML as content", async () => {

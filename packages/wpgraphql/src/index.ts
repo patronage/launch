@@ -10,6 +10,7 @@ export {
 
 export {
   createWordPressFetch,
+  DEFAULT_WORDPRESS_TIMEOUT_MS,
   type WordPressFetch,
   type WordPressTransportConfig,
 } from "./transport.ts";

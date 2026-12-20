@@ -11,6 +11,7 @@ Serves CMS images from a front-end's own origin through the [Cloudflare Images b
 | `sourcePath(segments)` | Join route segments into a path, refusing empty, `.` and `..` segments. |
 | `imagePath(src, prefix)`, `mediaPath(url, prefix)` | Point a CMS URL below `prefix` at the route. Other URLs are unchanged. |
 | `imageSrcset(src, width?, height?)` | A `srcset` with one candidate per width up to the original's. For a cropped URL, only the widths the crop fills without enlarging. |
+| `imageDensitySrcset(src, renderedWidth, width?, height?)` | A `1x`, `1.5x`, `2x` `srcset` for an image drawn at a fixed CSS width, each from the narrowest route width that covers it, capped by the original (or crop). Use it on an `<img>` without `sizes`. |
 | `cropSrc(src, { ratio, gravity? })` | Ask the route for a crop: `ar` (one of `IMAGE_RATIOS`, such as `3:2`) and `g` (`auto`, `face`, or a focal point `XxY` from 0 to 1, two decimals). |
 | `signedCropSrc(src, crop, key)` | `cropSrc` plus a `sig` the route checks when `serveImage` has a `signingKey`. Server only. |
 | `imageTransform(request, options?)` | The binding options a request maps to, or `null` for one the route refuses. `serveImage` uses it. |
@@ -43,13 +44,20 @@ if (url.pathname.startsWith(`${IMAGE_ROUTE}/`)) {
 
 1. AVIF, when `Accept` lists it (not at `q=0`) and the output is at most 1,200 px wide and tall ([Cloudflare's AVIF limit](https://developers.cloudflare.com/images/get-started/limits/)). A plain resize's height follows the original, which the route doesn't know, so only its width is checked.
 2. WebP, when `Accept` lists it (not at `q=0`).
-3. JPEG.
+3. JPEG, unless `Accept` refuses it with `q=0` and another format is left.
 
 When the binding throws, it tries the next format, then the last one once more. Each attempt's output is buffered (up to 20 MB) before the response starts, and `content-type` comes from the bytes' file signature, so WebP returned for an AVIF request is labelled WebP and a body that isn't an image counts as a failure. `onFailure(format, error)` hears about each failed attempt. When every attempt fails, the answer is a 503 with `cache-control: no-store` and `retry-after: 30`.
 
 Pass `original` as a function that fetches it, and each attempt reads a fresh copy. A `Response` is read into memory once and replayed.
 
 Pass `cache: { store: caches.default, waitUntil: ctx.waitUntil.bind(ctx) }` to keep successful resizes in the Workers Cache under `imageCacheKey(request)`: the path, `w`, `ar` and `g`, and the whole ordered format list, so stray query strings and `Accept` spellings don't add entries. Failures are never stored.
+
+## Which srcset
+
+- **The image stretches with the layout** (a hero, a full-width figure): `imageSrcset(src, width, height)` with a `sizes` attribute.
+- **The image is drawn at a fixed width** (a 400 px card, an avatar): `imageDensitySrcset(src, 400, width, height)`, without `sizes`. A browser multiplies a fixed width by the full device pixel ratio, so a 2.625x phone given width candidates fetches 1,280 px for a 400 px card; density candidates stop at 2x (1,024 px).
+
+An `<img>` with a `width` attribute that CSS then stretches still needs `sizes`, or it looks soft on large screens.
 
 ## Crops and focal points
 
