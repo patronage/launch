@@ -23,8 +23,21 @@ const EDIT_EXPIRABLE_EXPIRE_SECONDS = 30 * DAY;
 /** A read that no single edit expires is kept this long. */
 const CATCH_ALL_EXPIRE_SECONDS = DAY;
 
-const SMART_CACHE_LIST_PREFIXES = ["list:", "skipped:"];
-const PATH_TAG_PREFIX = "path:";
+/**
+ * Next.js and vinext drop a cache tag longer than this (vinext 1.4 warns and
+ * ignores it), so such a tag can't expire the read and mustn't lengthen it.
+ */
+const MAX_CACHE_TAG_LENGTH = 256;
+
+const PATH_TAG = /^path:\/\S*$/u;
+const LIST_OR_SKIPPED_KEY = /^(?:list|skipped):[\w-]+$/u;
+
+/**
+ * List keys WPGraphQL sends that Smart Cache (2.6) never purges: no edit
+ * expires them, so on their own they don't earn the long life.
+ */
+const UNPURGED_LIST_KEYS = new Set(["list:user"]);
+
 const BASE64 = /^[\d+/a-z]+={0,2}$/iu;
 const GLOBAL_ID = /^[a-z_][\w-]*:\S+$/iu;
 
@@ -48,13 +61,15 @@ const isGlobalId = (tag: string): boolean => {
 /**
  * Whether an edit in WordPress expires a read tagged this way: a Smart Cache
  * node key, a `list:` or `skipped:` key, or a `path:` tag from pathTag(). The
- * catch-all WORDPRESS_CACHE_TAG and tags a site made up itself don't count.
+ * catch-all WORDPRESS_CACHE_TAG, tags a site made up itself, `list:user`
+ * (which Smart Cache never purges) and tags too long for the cache to keep
+ * don't count.
  */
 const isEditExpirable = (tag: string): boolean =>
   tag !== WORDPRESS_CACHE_TAG &&
-  (tag.startsWith(PATH_TAG_PREFIX) ||
-    SMART_CACHE_LIST_PREFIXES.some((prefix) => tag.startsWith(prefix)) ||
-    isGlobalId(tag));
+  tag.length <= MAX_CACHE_TAG_LENGTH &&
+  !UNPURGED_LIST_KEYS.has(tag) &&
+  (PATH_TAG.test(tag) || LIST_OR_SKIPPED_KEY.test(tag) || isGlobalId(tag));
 
 /**
  * The cache life for a WordPress read, from the tags it ends up with. A read
@@ -67,7 +82,7 @@ const isEditExpirable = (tag: string): boolean =>
  * WordPress purging those keys on publish. Call it after the response has
  * arrived, with the same tags passed to `cacheTag`.
  */
-export const cacheLifeFor = (tags: Iterable<string>): WordPressCacheLife => {
+export const cacheLifeFor = (tags: readonly string[]): WordPressCacheLife => {
   for (const tag of tags) {
     if (isEditExpirable(tag)) {
       return {

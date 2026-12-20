@@ -1,5 +1,5 @@
 import type { TypedDocumentNode } from "@graphql-typed-document-node/core";
-import { WORDPRESS_CACHE_TAG } from "@patronage/launch-wpgraphql";
+import { pathTag, WORDPRESS_CACHE_TAG } from "@patronage/launch-wpgraphql";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { wpQuery } from "./client";
@@ -131,6 +131,22 @@ describe(wpQuery, () => {
 
       expect(cache.cacheLife).toHaveBeenCalledExactlyOnceWith({
         expire: 30 * 86_400,
+        revalidate: 3600,
+      });
+    });
+
+    it("is kept for one day when its only path tag is too long for the cache to keep", async () => {
+      transport.wordpressFetch.mockResolvedValue(answer({ data: {} }));
+      const longPath = `/${"%e3%81%82".repeat(20)}/${"%e3%81%84".repeat(20)}`;
+
+      await wpQuery(
+        document,
+        { uri: `${longPath}/` },
+        { tags: [pathTag(longPath)] }
+      );
+
+      expect(cache.cacheLife).toHaveBeenCalledExactlyOnceWith({
+        expire: 86_400,
         revalidate: 3600,
       });
     });

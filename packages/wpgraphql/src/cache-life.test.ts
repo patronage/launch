@@ -23,7 +23,7 @@ describe(cacheLifeFor, () => {
     expect(cacheLifeFor([WORDPRESS_CACHE_TAG, "list:post"]).expire).toBe(
       THIRTY_DAYS
     );
-    expect(cacheLifeFor([WORDPRESS_CACHE_TAG, "skipped:page"]).expire).toBe(
+    expect(cacheLifeFor([WORDPRESS_CACHE_TAG, "skipped:post"]).expire).toBe(
       THIRTY_DAYS
     );
   });
@@ -49,7 +49,25 @@ describe(cacheLifeFor, () => {
     ).toBe(DAY);
   });
 
-  it("takes any iterable of tags", () => {
-    expect(cacheLifeFor(new Set(["cG9zdDox"])).expire).toBe(THIRTY_DAYS);
+  it("doesn't count list:user, which Smart Cache never purges", () => {
+    expect(cacheLifeFor([WORDPRESS_CACHE_TAG, "list:user"]).expire).toBe(DAY);
+  });
+
+  it("doesn't count malformed path, list or skipped tags", () => {
+    expect(
+      cacheLifeFor([WORDPRESS_CACHE_TAG, "path:about", "list:", "skipped:"])
+        .expire
+    ).toBe(DAY);
+  });
+
+  it("doesn't count a path tag too long for the cache to keep", () => {
+    const longPath = `/${"%E3%81%82".repeat(20)}/${"%E3%81%84".repeat(20)}/`;
+    const tag = pathTag(longPath);
+
+    expect(tag.length).toBeGreaterThan(256);
+    expect(cacheLifeFor([WORDPRESS_CACHE_TAG, tag]).expire).toBe(DAY);
+    expect(cacheLifeFor([WORDPRESS_CACHE_TAG, tag, "cG9zdDox"]).expire).toBe(
+      THIRTY_DAYS
+    );
   });
 });

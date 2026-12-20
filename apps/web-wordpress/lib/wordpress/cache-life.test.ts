@@ -6,8 +6,7 @@ import { KVCacheHandler } from "@vinext/cloudflare/cache/kv-data-adapter.runtime
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /** The slice of a KV namespace the handler uses, in memory. */
-const memoryKv = () => {
-  const values = new Map<string, string>();
+const memoryKv = (values = new Map<string, string>()) => {
   const ttls = new Map<string, number | undefined>();
 
   const kv = {
@@ -35,7 +34,7 @@ const memoryKv = () => {
   // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- a stand-in for a KV binding, which exists only on Workers.
   const handler = new KVCacheHandler(kv as unknown as KVNamespace);
 
-  return { handler, ttls };
+  return { handler, ttls, values };
 };
 
 const KEY = "wordpress-read";
@@ -80,13 +79,17 @@ describe("a long-lived WordPress read in vinext's KV data cache", () => {
     });
   });
 
-  it("is gone as soon as an edit purges one of its node keys", async () => {
-    const { handler } = memoryKv();
+  it("is gone as soon as an edit purges one of its node keys, in every isolate", async () => {
+    const { handler, values } = memoryKv();
+    // Another isolate on the same KV namespace, which takes the purge.
+    const { handler: other } = memoryKv(values);
 
     await store(handler, [WORDPRESS_CACHE_TAG, NODE_KEY]);
     vi.advanceTimersByTime(60_000);
     // What app/api/revalidate does for each tag WordPress sends.
-    await handler.revalidateTag(NODE_KEY, { expire: 0 });
+    await other.revalidateTag(NODE_KEY, { expire: 0 });
+    // Past the isolate's few-second cache of tag markers.
+    vi.advanceTimersByTime(10_000);
 
     await expect(read(handler)).resolves.toBeNull();
   });

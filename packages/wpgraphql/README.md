@@ -8,17 +8,20 @@ The WordPress side of a headless front-end on Workers, with no framework code: i
 | `readGraphQLData(response)` | A WPGraphQL response's `data`, or a `WordPressQueryError` (`code` `http`, `graphql` or `empty`, with `status` for HTTP; the transport adds `timeout` and `network`) so a caller that caches reads never caches a failure. |
 | `persistedQueryId(document)`, `persistedQueryBody(id, variablesJson)` | Send a GraphQL Code Generator document (client preset with `persistedDocuments`) by its SHA-256, for WPGraphQL Smart Cache's registered queries. |
 | `smartCacheTags(header)`, `pathTag(path)`, `WORDPRESS_CACHE_TAG` | Cache tags from a response's `X-GraphQL-Keys` (node, `list:` and `skipped:` keys only) and for a front-end path, matching what the `patronage-headless-revalidate` mu-plugin sends. |
-| `cacheLifeFor(tags)` | `{ expire, revalidate }` in seconds for a read, from the tags it ends up with: 30 days for a read an edit can expire (a Smart Cache node, `list:` or `skipped:` key, or a `path:` tag), one day for a read with only `WORDPRESS_CACHE_TAG`, and an hourly refresh for both. The long life relies on Smart Cache keys staying on in WordPress. |
+| `cacheLifeFor(tags)` | `{ expire, revalidate }` in seconds for a read, from the tags it ends up with: 30 days for a read an edit can expire (a Smart Cache node, `list:` or `skipped:` key, or a `path:` tag), one day for a read with only `WORDPRESS_CACHE_TAG`, and an hourly refresh for both. `list:user`, which Smart Cache never purges, and tags over the 256-character limit the cache keeps don't count. The long life relies on Smart Cache keys staying on in WordPress. |
 
 ## Example
 
 ```ts
 import {
+  cacheLifeFor,
   createWordPressFetch,
+  pathTag,
   persistedQueryBody,
   persistedQueryId,
   readGraphQLData,
   smartCacheTags,
+  WORDPRESS_CACHE_TAG,
 } from "@patronage/launch-wpgraphql";
 
 const wordpressFetch = createWordPressFetch({
@@ -36,9 +39,14 @@ const response = await wordpressFetch(`${process.env.WORDPRESS_URL}/graphql`, {
   ),
 });
 const data = await readGraphQLData<PageQueryResult>(response);
-const tags = smartCacheTags(response.headers.get("x-graphql-keys"));
+const tags = [
+  WORDPRESS_CACHE_TAG, // what "Purge Cache Now" in WordPress expires
+  pathTag(uri), // replaces a cached "not found" when a post is published here
+  ...smartCacheTags(response.headers.get("x-graphql-keys")),
+];
+const life = cacheLifeFor(tags); // { expire, revalidate }
 ```
 
-Under the App Router, wrap the read in `"use cache"`, pass the tags to `cacheTag` and then `cacheLifeFor(tags)` to `cacheLife`, once and after the response: the shortest `cacheLife` call in a scope wins, so don't set a default before the fetch. Under the Pages Router, wrap it in `unstable_cache` with the same tags; its life is fixed before the read, so use the one-day limit there unless every read carries a key. Run vinext's cache on KV (`kvDataAdapter`) so a revalidation reaches every isolate.
+Under the App Router, wrap the read in `"use cache"`, pass the tags to `cacheTag` and then `life` to `cacheLife`, once and after the response: the shortest `cacheLife` call in a scope wins, so don't set a default before the fetch. `cacheLifeFor` needs a cache that takes a hard expiry apart from the refresh time, and takes both after the read. `unstable_cache` under the Pages Router takes only `revalidate` and tags fixed before the read, so wrap the read in it with `revalidate: 3600` and the tags you know up front, and leave `cacheLifeFor` out. Run vinext's cache on KV (`kvDataAdapter`) so a revalidation reaches every isolate.
 
 Needs `nodejs_compat` on Workers, for the request timing's `AsyncLocalStorage`.
