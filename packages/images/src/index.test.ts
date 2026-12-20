@@ -6,12 +6,15 @@ import {
   formatGravity,
   imageDensitySrcset,
   imagePath,
+  imageCacheKey,
   imageSrcset,
   imageTransform,
   negotiateFormat,
+  negotiateFormats,
   rewriteMediaUrls,
   serveImage,
   signedCropSrc,
+  sniffImageType,
   sourcePath,
 } from ".";
 
@@ -273,15 +276,90 @@ describe(negotiateFormat, () => {
   });
 });
 
+describe(negotiateFormats, () => {
+  const accept = "image/avif,image/webp,*/*";
+
+  it("lists AVIF, WebP and JPEG by what the browser accepts", () => {
+    expect(negotiateFormats(accept)).toStrictEqual([
+      "image/avif",
+      "image/webp",
+      "image/jpeg",
+    ]);
+    expect(negotiateFormats("image/webp,*/*")).toStrictEqual([
+      "image/webp",
+      "image/jpeg",
+    ]);
+    expect(negotiateFormats(null)).toStrictEqual(["image/jpeg"]);
+  });
+
+  it("asks for AVIF at 1024 but not at 1280", () => {
+    expect(
+      negotiateFormats(accept, { fit: "scale-down", width: 1024 })[0]
+    ).toBe("image/avif");
+    expect(
+      negotiateFormats(accept, { fit: "scale-down", width: 1280 })
+    ).toStrictEqual(["image/webp", "image/jpeg"]);
+  });
+
+  it("skips AVIF for a crop taller than 1200", () => {
+    expect(
+      negotiateFormats(accept, { fit: "cover", height: 1536, width: 1024 })
+    ).toStrictEqual(["image/webp", "image/jpeg"]);
+    expect(
+      negotiateFormats(accept, { fit: "cover", height: 1152, width: 768 })[0]
+    ).toBe("image/avif");
+  });
+
+  it("leaves out a type the browser refuses with q=0", () => {
+    expect(
+      negotiateFormats("image/avif;q=0,image/webp;q=0.8,*/*")
+    ).toStrictEqual(["image/webp", "image/jpeg"]);
+    expect(
+      negotiateFormats("image/avif; q=0.0, image/webp; Q=0")
+    ).toStrictEqual(["image/jpeg"]);
+  });
+});
+
+const ascii = (text: string) => [...text].map((c) => c.codePointAt(0) ?? 0);
+
+const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16, ...ascii("JFIF")]);
+const WEBP = new Uint8Array(ascii("RIFF\u0000\u0000\u0000\u0000WEBPVP8 "));
+
+const AVIF = new Uint8Array([
+  0,
+  0,
+  0,
+  28,
+  ...ascii("ftypmif1"),
+  0,
+  0,
+  0,
+  0,
+  ...ascii("mif1avifmiaf"),
+]);
+
+describe(sniffImageType, () => {
+  it("names images by their signature", () => {
+    expect(sniffImageType(JPEG)).toBe("image/jpeg");
+    expect(sniffImageType(WEBP)).toBe("image/webp");
+    expect(sniffImageType(AVIF)).toBe("image/avif");
+  });
+
+  it("refuses anything else", () => {
+    expect(sniffImageType(new TextEncoder().encode("<html>"))).toBeNull();
+    expect(sniffImageType(new Uint8Array())).toBeNull();
+  });
+});
+
 type Transform = ImagesBinding extends {
   input: (stream: never) => { transform: infer T };
 }
   ? T
   : never;
 
-const fakeImages = () => {
+const fakeImages = (bytes: Uint8Array<ArrayBuffer> = WEBP) => {
   const output = vi.fn<ReturnType<Transform>["output"]>(() =>
-    Promise.resolve({ response: () => new Response("resized") })
+    Promise.resolve({ response: () => new Response(bytes) })
   );
 
   const transform = vi.fn<Transform>(() => ({ output }));
@@ -289,6 +367,9 @@ const fakeImages = () => {
 
   return { binding, output, transform };
 };
+
+const jpeg = () =>
+  new Response("jpeg bytes", { headers: { "content-type": "image/jpeg" } });
 
 const request = new Request("https://site.example/media/a.jpg", {
   headers: { accept: "image/webp,*/*" },
@@ -308,7 +389,7 @@ describe(serveImage, () => {
     expect(output).toHaveBeenCalledWith({ format: "image/webp", quality: 80 });
     expect(response.headers.get("content-type")).toBe("image/webp");
     expect(response.headers.get("vary")).toBe("accept");
-    await expect(response.text()).resolves.toBe("resized");
+    expect(new Uint8Array(await response.arrayBuffer())).toStrictEqual(WEBP);
   });
 
   it("resizes to a requested route width", async () => {
@@ -417,6 +498,185 @@ describe(serveImage, () => {
 
     expect(response.status).toBe(404);
     expect(transform).not.toHaveBeenCalled();
+  });
+
+  const avifRequest = new Request("https://site.example/media/a.jpg?w=768", {
+    headers: { accept: "image/avif,image/webp,*/*" },
+  });
+
+  it("falls back to the next format when the binding throws once", async () => {
+    const { binding, output } = fakeImages();
+    const onFailure = vi.fn<(format: string, error: Error) => void>();
+    const fetchOriginal = vi.fn<() => Response>(jpeg);
+
+    output.mockRejectedValueOnce(new Error("too large"));
+
+    const response = await serveImage(avifRequest, fetchOriginal, binding, {
+      onFailure,
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("image/webp");
+    expect(output.mock.calls.map(([options]) => options.format)).toStrictEqual([
+      "image/avif",
+      "image/webp",
+    ]);
+    expect(onFailure).toHaveBeenCalledWith("image/avif", expect.any(Error));
+    expect(fetchOriginal).toHaveBeenCalledTimes(2);
+  });
+
+  it("re-reads a buffered original for each attempt", async () => {
+    const { binding, output } = fakeImages(JPEG);
+
+    output.mockRejectedValueOnce(new Error("busy"));
+
+    const response = await serveImage(avifRequest, jpeg(), binding);
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("image/jpeg");
+  });
+
+  it("answers 503 with no-store when every attempt fails", async () => {
+    const { binding, output } = fakeImages();
+    const onFailure = vi.fn<(format: string, error: Error) => void>();
+
+    output.mockRejectedValue(new Error("down"));
+
+    const response = await serveImage(avifRequest, jpeg, binding, {
+      onFailure,
+    });
+
+    expect(response.status).toBe(503);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.get("retry-after")).toBe("30");
+    expect(output.mock.calls.map(([options]) => options.format)).toStrictEqual([
+      "image/avif",
+      "image/webp",
+      "image/jpeg",
+      "image/jpeg",
+    ]);
+    expect(onFailure).toHaveBeenCalledTimes(4);
+  });
+
+  it("labels WebP bytes returned for an AVIF request as WebP", async () => {
+    const { binding, output } = fakeImages(WEBP);
+
+    const response = await serveImage(avifRequest, jpeg(), binding);
+
+    expect(output).toHaveBeenCalledWith({ format: "image/avif", quality: 80 });
+    expect(response.headers.get("content-type")).toBe("image/webp");
+  });
+
+  it("labels AVIF bytes as AVIF", async () => {
+    const { binding } = fakeImages(AVIF);
+
+    const response = await serveImage(avifRequest, jpeg(), binding);
+
+    expect(response.headers.get("content-type")).toBe("image/avif");
+  });
+
+  it("treats a body that is not an image as a failure", async () => {
+    const { binding, output } = fakeImages(new TextEncoder().encode("oops"));
+    const onFailure = vi.fn<(format: string, error: Error) => void>();
+
+    const response = await serveImage(avifRequest, jpeg, binding, {
+      onFailure,
+    });
+
+    expect(response.status).toBe(503);
+    expect(output).toHaveBeenCalledTimes(4);
+    expect(onFailure).toHaveBeenLastCalledWith("image/jpeg", expect.any(Error));
+  });
+
+  it("doesn't fetch the original for a request it refuses", async () => {
+    const { binding } = fakeImages();
+    const fetchOriginal = vi.fn<() => Response>(jpeg);
+
+    const response = await serveImage(
+      new Request("https://site.example/media/a.jpg?w=100"),
+      fetchOriginal,
+      binding
+    );
+
+    expect(response.status).toBe(404);
+    expect(fetchOriginal).not.toHaveBeenCalled();
+  });
+
+  it("serves and stores through a cache", async () => {
+    const { binding, output } = fakeImages();
+    const entries = new Map<string, Response>();
+    const writes: Promise<unknown>[] = [];
+
+    const cache = {
+      store: {
+        match: (key: RequestInfo | URL) =>
+          Promise.resolve(entries.get(String(key))?.clone()),
+        put: (key: RequestInfo | URL, response: Response) => {
+          entries.set(String(key), response);
+
+          return Promise.resolve();
+        },
+      },
+      waitUntil: (promise: Promise<unknown>) => {
+        writes.push(promise);
+      },
+    };
+
+    const first = await serveImage(avifRequest, jpeg, binding, { cache });
+    await Promise.all(writes);
+
+    const second = await serveImage(
+      new Request("https://site.example/media/a.jpg?w=768&utm=x", {
+        headers: { accept: "image/avif,image/webp,*/*" },
+      }),
+      jpeg,
+      binding,
+      { cache }
+    );
+
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+    expect(output).toHaveBeenCalledOnce();
+    expect([...entries.keys()]).toStrictEqual([
+      "https://site.example/media/a.jpg?w=768&f=avif%2Cwebp%2Cjpeg",
+    ]);
+  });
+
+  it("doesn't store a failure", async () => {
+    const { binding, output } = fakeImages();
+    const put = vi.fn<() => Promise<void>>(() => Promise.resolve());
+
+    output.mockRejectedValue(new Error("down"));
+
+    const response = await serveImage(avifRequest, jpeg, binding, {
+      cache: {
+        store: { match: () => Promise.resolve(undefined), put },
+        waitUntil: () => {},
+      },
+    });
+
+    expect(response.status).toBe(503);
+    expect(put).not.toHaveBeenCalled();
+  });
+});
+
+describe(imageCacheKey, () => {
+  it("keys on the canonical transform and the ordered formats", async () => {
+    await expect(
+      imageCacheKey(
+        new Request("https://site.example/media/a.jpg?ar=3:2&w=1280&x=1", {
+          headers: { accept: "image/webp, image/avif;q=0" },
+        })
+      )
+    ).resolves.toBe(
+      "https://site.example/media/a.jpg?w=1280&ar=3%3A2&f=webp%2Cjpeg"
+    );
+  });
+
+  it("is null for a request the route refuses", async () => {
+    await expect(
+      imageCacheKey(new Request("https://site.example/media/a.jpg?w=5"))
+    ).resolves.toBeNull();
   });
 });
 

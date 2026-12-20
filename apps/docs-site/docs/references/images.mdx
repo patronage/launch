@@ -19,7 +19,19 @@ The parameters map onto the option names Cloudflare uses across its Images inter
 - No `ar`: `transform({ width, fit: "scale-down" })`, which never enlarges a smaller original.
 - With `ar`: `transform({ width, height, fit: "cover", gravity })`, where the height follows from the ratio. A focal point becomes `gravity: { x, y, mode: "box-center" }`, which puts the point at the center of the crop as far as the image allows, the way WordPress focal-point plugins center the crop sizes they pre-cut. `auto` crops by saliency and `face` around detected faces.
 
-Output is AVIF, WebP or JPEG, by the browser's `Accept` header, at quality 80. SVG and PDF pass through unresized, SVG under a script-free sandbox policy. Anything else, and any parameter outside the sets above (including a non-canonical point such as `0.50x0.5`), is a 404, so one image has a small, fixed number of URLs. Responses carry `cache-control: public, max-age=86400, stale-while-revalidate=604800`. An app that caches transforms itself should key on `w`, `ar`, `g`, `sig` and the negotiated format, and nothing else.
+Output is AVIF, WebP or JPEG at quality 80. SVG and PDF pass through unresized, SVG under a script-free sandbox policy. Anything else, and any parameter outside the sets above (including a non-canonical point such as `0.50x0.5`), is a 404, so one image has a small, fixed number of URLs. Responses carry `cache-control: public, max-age=86400, stale-while-revalidate=604800`.
+
+## Formats and fallback
+
+The route tries formats in this order, by the browser's `Accept` header:
+
+1. AVIF, when the browser accepts it and the output is at most 1,200 px wide and tall. Cloudflare Images [limits AVIF to 1,200 px](https://developers.cloudflare.com/images/get-started/limits/), so 1280 and 1600 never ask for it. A plain resize's height follows the original, which the route doesn't know, so only its width is checked there.
+2. WebP, when the browser accepts it.
+3. JPEG.
+
+A type listed with `q=0` is left out (JPEG only while another format remains). When the Images binding throws, the route tries the next format, then the last once more. It buffers each output before answering and sets `content-type` from the bytes' file signature, so a mislabelled format can't reach the browser and a body that isn't an image counts as a failure. If every attempt fails, the answer is a 503 with `cache-control: no-store` and `retry-after: 30`, so no cache keeps the failure. Both apps pass the original as a function, so each attempt fetches a fresh copy rather than holding the file in memory, and log each failed attempt.
+
+An app that caches transforms in the Workers Cache can pass `cache` to `serveImage`, which keys entries with `imageCacheKey`: the path, the canonical `w`, `ar` and `g`, and the whole ordered list of formats offered. Stray query strings and different spellings of `Accept` then share one entry, and failures are never stored.
 
 The route fetches originals only from the CMS's own uploads path or bucket, so it is not an open proxy.
 
@@ -78,4 +90,4 @@ Cloudflare bills $0.50 per 1,000 unique transformations a month after 5,000 free
 
 ## Reference
 
-The package's exports (`serveImage`, `imageTransform`, `cropSrc`, `signedCropSrc`, `imagePath`, `mediaPath`, `imageSrcset`, `imageDensitySrcset`, `rewriteMediaUrls`, `sourcePath`) are listed in its [README](https://github.com/patronage/launch/tree/main/packages/images). The WordPress front end's route is `apps/web-wordpress/app/media/[...path]/route.ts`, and Payload's is `apps/payload/src/app/(frontend)/media/[...path]/route.ts`.
+The package's exports (`serveImage`, `negotiateFormats`, `imageCacheKey`, `imageTransform`, `cropSrc`, `signedCropSrc`, `imagePath`, `mediaPath`, `imageSrcset`, `imageDensitySrcset`, `rewriteMediaUrls`, `sourcePath`) are listed in its [README](https://github.com/patronage/launch/tree/main/packages/images). The WordPress front end's route is `apps/web-wordpress/app/media/[...path]/route.ts`, and Payload's is `apps/payload/src/app/(frontend)/media/[...path]/route.ts`.

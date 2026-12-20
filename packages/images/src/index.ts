@@ -435,14 +435,89 @@ export const sourcePath = (segments: readonly string[]): string | null =>
     ? segments.map(encodeURIComponent).join("/")
     : null;
 
-/** AVIF, then WebP, then JPEG, by what the browser accepts. */
-export const negotiateFormat = (accept: string | null): OutputFormat => {
-  if (accept?.includes("image/avif")) {
-    return "image/avif";
+/**
+ * The widest and tallest output Cloudflare Images encodes as AVIF. Above it
+ * the binding can answer with WebP bytes, so the route doesn't ask.
+ */
+export const MAX_AVIF_SIZE = 1200;
+
+/** The `q` an `Accept` header gives `type`, or `unlisted` when it doesn't list it. */
+const acceptQuality = (accept: string, type: string, unlisted = 0): number => {
+  for (const range of accept.split(",")) {
+    const [name, ...params] = range.split(";").map((part) => part.trim());
+
+    if (name?.toLowerCase() === type) {
+      const q = params
+        .map((param) => param.match(/^q\s*=\s*(?<q>[\d.]+)$/iu)?.groups?.q)
+        .find((value) => value !== undefined);
+
+      return q === undefined ? 1 : Number(q) || 0;
+    }
   }
 
-  return accept?.includes("image/webp") ? "image/webp" : "image/jpeg";
+  return unlisted;
 };
+
+/** Whether a transform's output can be AVIF: both sides within `MAX_AVIF_SIZE`. */
+const fitsAvif = (transform?: ImageTransformOptions): boolean => {
+  if (!transform) {
+    return true;
+  }
+
+  return (
+    transform.width <= MAX_AVIF_SIZE &&
+    (transform.fit === "scale-down" || transform.height <= MAX_AVIF_SIZE)
+  );
+};
+
+/**
+ * The formats to try, in order: AVIF (when the browser accepts it and the
+ * output fits Cloudflare's AVIF limit), then WebP (when accepted), then JPEG,
+ * which every browser takes. A type the browser lists with `q=0` is left out
+ * (JPEG only while another format remains, so the list is never empty).
+ *
+ * A plain resize's height follows the original's shape, which the route
+ * doesn't know, so only its width is checked; `serveImage` labels the output
+ * by its bytes, so WebP returned for an AVIF request is still served as WebP.
+ */
+export const negotiateFormats = (
+  accept: string | null,
+  transform?: ImageTransformOptions
+): OutputFormat[] => {
+  const formats: OutputFormat[] = [];
+
+  if (
+    accept &&
+    acceptQuality(accept, "image/avif") > 0 &&
+    fitsAvif(transform)
+  ) {
+    formats.push("image/avif");
+  }
+
+  if (accept && acceptQuality(accept, "image/webp") > 0) {
+    formats.push("image/webp");
+  }
+
+  // JPEG is the format every browser takes, so it stays unless the browser
+  // refuses it by name with q=0 and another format is left to try.
+  if (
+    formats.length === 0 ||
+    !accept ||
+    acceptQuality(accept, "image/jpeg", 1) > 0
+  ) {
+    formats.push("image/jpeg");
+  }
+
+  return formats;
+};
+
+/**
+ * The first of {@link negotiateFormats}, without the size check.
+ *
+ * @deprecated `serveImage` tries every format in {@link negotiateFormats}.
+ */
+export const negotiateFormat = (accept: string | null): OutputFormat =>
+  negotiateFormats(accept)[0] ?? "image/jpeg";
 
 /** Raster formats the Images binding can read. */
 const RESIZABLE = new Set([
@@ -492,6 +567,16 @@ export interface ServeImageOptions {
    * points the site never asked for. Plain resizes need none.
    */
   signingKey?: string;
+  /**
+   * Called for each failed attempt, with the format asked for and the error,
+   * so a site can log it. The route still tries the next format.
+   */
+  onFailure?: (format: OutputFormat, error: Error) => void;
+  /**
+   * A Workers Cache (such as `caches.default`) to keep resized images in,
+   * keyed by {@link imageCacheKey}. Only successful resizes are stored.
+   */
+  cache?: ImageCache;
 }
 
 const GRAVITY_POINT = /^(?<x>[01](?:\.\d{1,2})?)x(?<y>[01](?:\.\d{1,2})?)$/u;
@@ -609,57 +694,363 @@ const passThrough = (body: ReadableStream<Uint8Array>, type: string) => {
   return new Response(body, { headers, status: 200 });
 };
 
+/** How the route gets an original: a response, or a function that fetches it again for each attempt. */
+export type ImageOriginal =
+  | Response
+  | null
+  | (() => Promise<Response | null> | Response | null);
+
+/** A Workers Cache for resized images, with the `waitUntil` that keeps its writes alive. */
+export interface ImageCache {
+  store: Pick<Cache, "match" | "put">;
+  waitUntil: (promise: Promise<unknown>) => void;
+}
+
+/**
+ * The cache key for a request: the canonical transform (`w`, plus `ar` and
+ * `g` for a crop) and the whole ordered list of formats the browser gets
+ * offered, so stray query strings and `Accept` spellings can't add entries.
+ * Null for a request `imageTransform` refuses. The signature is left out: a
+ * request only gets this far with a valid one.
+ */
+export const imageCacheKey = async (
+  request: Request,
+  options: ServeImageOptions = {}
+): Promise<string | null> => {
+  const transform = await imageTransform(request, options);
+
+  if (!transform) {
+    return null;
+  }
+
+  const url = new URL(request.url);
+  const key = new URL(url.pathname, url.origin);
+
+  key.searchParams.set(WIDTH_PARAM, String(transform.width));
+
+  if (transform.fit === "cover") {
+    key.searchParams.set(RATIO_PARAM, url.searchParams.get(RATIO_PARAM) ?? "");
+
+    const gravity = url.searchParams.get(GRAVITY_PARAM);
+
+    if (gravity !== null) {
+      key.searchParams.set(GRAVITY_PARAM, gravity);
+    }
+  }
+
+  key.searchParams.set(
+    "f",
+    negotiateFormats(request.headers.get("accept"), transform)
+      .map((format) => format.slice("image/".length))
+      .join(",")
+  );
+
+  return key.toString();
+};
+
+/** A body read whole, or an error when it is longer than `limit` bytes. */
+const readCapped = async (
+  body: ReadableStream<Uint8Array> | null,
+  limit: number
+): Promise<ArrayBuffer> => {
+  if (!body) {
+    throw new Error("The Images binding returned no body");
+  }
+
+  let size = 0;
+
+  const capped = body.pipeThrough(
+    new TransformStream<Uint8Array, Uint8Array>({
+      transform: (chunk, controller) => {
+        size += chunk.byteLength;
+
+        if (size > limit) {
+          controller.error(
+            new Error(`The resized image is over ${limit} bytes`)
+          );
+
+          return;
+        }
+
+        controller.enqueue(chunk);
+      },
+    })
+  );
+
+  return await new Response(capped).arrayBuffer();
+};
+
+const ascii = (bytes: Uint8Array, start: number, end: number): string =>
+  String.fromCodePoint(...bytes.subarray(start, end));
+
+/** The brands an ISO-BMFF `ftyp` box lists: the major brand and the compatible ones. */
+const ftypBrands = (bytes: Uint8Array): string[] => {
+  if (bytes.length < 12 || ascii(bytes, 4, 8) !== "ftyp") {
+    return [];
+  }
+
+  const boxSize = Math.min(
+    bytes.length,
+    new DataView(bytes.buffer, bytes.byteOffset, 4).getUint32(0)
+  );
+
+  const brands = [ascii(bytes, 8, 12)];
+
+  for (let offset = 16; offset + 4 <= boxSize; offset += 4) {
+    brands.push(ascii(bytes, offset, offset + 4));
+  }
+
+  return brands;
+};
+
+/** An image's type from its file signature, or null for bytes that are not an image the route serves. */
+export const sniffImageType = (bytes: Uint8Array): string | null => {
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return "image/jpeg";
+  }
+
+  if (ascii(bytes, 0, 4) === "RIFF" && ascii(bytes, 8, 12) === "WEBP") {
+    return "image/webp";
+  }
+
+  if (ascii(bytes, 0, 8) === "\u0089PNG\r\n\u001A\n") {
+    return "image/png";
+  }
+
+  if (ascii(bytes, 0, 4) === "GIF8") {
+    return "image/gif";
+  }
+
+  return ftypBrands(bytes).some((brand) => brand === "avif" || brand === "avis")
+    ? "image/avif"
+    : null;
+};
+
+/** The largest resized image the route buffers before answering. */
+const MAX_OUTPUT_BYTES = 20 * 1024 * 1024;
+
+/** Seconds a browser or cache should wait before asking again after every attempt failed. */
+const RETRY_AFTER = "30";
+
+const unavailable = () =>
+  new Response("Image unavailable", {
+    headers: { "cache-control": "no-store", "retry-after": RETRY_AFTER },
+    status: 503,
+  });
+
+/** Whether the route was handed the original itself rather than a way to fetch it. */
+const isResponse = (original: ImageOriginal): original is Response | null =>
+  original === null || original instanceof Response;
+
+const fetchOriginal = async (
+  original: ImageOriginal
+): Promise<Response | null> =>
+  isResponse(original) ? original : await original();
+
+/** An original's body and media type, or no body when it is missing, failed or untyped. */
+interface ReadableOriginal {
+  body: ReadableStream<Uint8Array> | null;
+  type: string;
+}
+
+const readable = (response: Response | null): ReadableOriginal => {
+  const type =
+    response?.headers
+      .get("content-type")
+      ?.split(";")[0]
+      ?.trim()
+      .toLowerCase() ?? "";
+
+  return { body: response?.ok && type ? response.body : null, type };
+};
+
+/**
+ * A source of fresh bodies for an original, one per attempt: the first is
+ * the response already fetched, later ones come from fetching it again, or
+ * from the buffer when the route was handed a `Response`.
+ */
+const bodies = async (
+  original: ImageOriginal,
+  first: ReadableStream<Uint8Array>
+): Promise<() => Promise<ReadableStream<Uint8Array>>> => {
+  if (isResponse(original)) {
+    const buffered = new Blob([await new Response(first).arrayBuffer()]);
+
+    return () => Promise.resolve(buffered.stream());
+  }
+
+  let pending: ReadableStream<Uint8Array> | null = first;
+
+  return async () => {
+    if (pending) {
+      const body = pending;
+      pending = null;
+
+      return body;
+    }
+
+    const again = await original();
+
+    if (!(again?.ok && again.body)) {
+      await again?.body?.cancel();
+      throw new Error(
+        `The original could not be fetched again (${again?.status ?? "none"})`
+      );
+    }
+
+    return again.body;
+  };
+};
+
+/** One attempt: resize `body` to `format`, read the bytes, and check they are an image. */
+const attempt = async (
+  images: ImagesBinding,
+  nextBody: () => Promise<ReadableStream<Uint8Array>>,
+  transform: ImageTransformOptions,
+  format: OutputFormat
+): Promise<Response> => {
+  const body = await nextBody();
+
+  const output = await images
+    .input(body)
+    .transform(transform)
+    .output({ format, quality: QUALITY });
+
+  const response = output.response();
+
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new Error(`The Images binding answered ${response.status}`);
+  }
+
+  const bytes = await readCapped(response.body, MAX_OUTPUT_BYTES);
+  const type = sniffImageType(new Uint8Array(bytes));
+
+  if (!type) {
+    throw new Error("The Images binding returned bytes that are not an image");
+  }
+
+  return new Response(bytes, {
+    headers: {
+      "cache-control": CACHE_CONTROL,
+      "content-length": String(bytes.byteLength),
+      "content-type": type,
+      vary: "accept",
+      "x-content-type-options": "nosniff",
+    },
+    status: 200,
+  });
+};
+
+/** The cache key for a request, and the stored response when there is one. */
+const cacheLookup = async (
+  request: Request,
+  options: ServeImageOptions
+): Promise<{ cached?: Response | undefined; key: string | null }> => {
+  if (!options.cache) {
+    return { key: null };
+  }
+
+  const key = await imageCacheKey(request, options);
+
+  return {
+    cached: key ? await options.cache.store.match(key) : undefined,
+    key,
+  };
+};
+
+/**
+ * Tries each format in turn, then the last once more, and returns the first
+ * output that is an image, or null when every attempt failed.
+ */
+const resizeWithFallback = async (
+  images: ImagesBinding,
+  nextBody: () => Promise<ReadableStream<Uint8Array>>,
+  transform: ImageTransformOptions,
+  formats: readonly OutputFormat[],
+  onFailure: ServeImageOptions["onFailure"]
+): Promise<Response | null> => {
+  const attempts = [...formats, formats.at(-1) ?? "image/jpeg"];
+
+  for (const format of attempts) {
+    try {
+      // oxlint-disable-next-line no-await-in-loop -- attempts run one after another
+      return await attempt(images, nextBody, transform, format);
+    } catch (error) {
+      try {
+        onFailure?.(
+          format,
+          error instanceof Error ? error : new Error(String(error))
+        );
+      } catch {
+        // A logging callback must not change the answer.
+      }
+    }
+  }
+
+  return null;
+};
+
 /**
  * Resizes an original image fetched by the app to the requested width (see
  * `imageSrcset`), or crops it to the requested ratio around the requested
  * point (see `cropSrc`), and answers the browser. SVG and PDF pass through
  * unresized. Anything else, or a request `imageTransform` refuses, becomes a
  * 404.
+ *
+ * It tries each format from {@link negotiateFormats} in turn when the
+ * binding throws, then the last once more, and labels the output by its
+ * bytes. When every attempt fails it answers 503 with `no-store`, so the
+ * failure isn't cached. Pass `original` as a function that fetches it, so
+ * each attempt reads a fresh copy; a `Response` is buffered in memory once.
  */
 export const serveImage = async (
   request: Request,
-  original: Response | null,
+  original: ImageOriginal,
   images: ImagesBinding,
   options: ServeImageOptions = {}
 ): Promise<Response> => {
-  const type = original?.headers
-    .get("content-type")
-    ?.split(";")[0]
-    ?.trim()
-    .toLowerCase();
-
   const transform = await imageTransform(request, options);
 
-  if (!(original?.ok && original.body && type && transform)) {
-    await original?.body?.cancel();
+  if (!transform) {
+    // An original handed over already is closed; a fetch function never runs.
+    await (isResponse(original) ? original?.body?.cancel() : undefined);
 
     return notFound();
   }
 
-  if (PASSTHROUGH.has(type)) {
-    return passThrough(original.body, type);
+  const { cached, key } = await cacheLookup(request, options);
+
+  if (cached) {
+    return cached;
   }
 
-  if (!RESIZABLE.has(type)) {
-    await original.body.cancel();
+  const first = await fetchOriginal(original);
+  const { body, type } = readable(first);
+
+  if (body && PASSTHROUGH.has(type)) {
+    return passThrough(body, type);
+  }
+
+  if (!(body && RESIZABLE.has(type))) {
+    await first?.body?.cancel();
 
     return notFound();
   }
 
-  const format = negotiateFormat(request.headers.get("accept"));
+  const nextBody = await bodies(original, body);
 
-  const output = await images
-    .input(original.body)
-    .transform(transform)
-    .output({ format, quality: QUALITY });
+  const resized = await resizeWithFallback(
+    images,
+    nextBody,
+    transform,
+    negotiateFormats(request.headers.get("accept"), transform),
+    options.onFailure
+  );
 
-  const response = output.response();
-  const headers = new Headers(response.headers);
+  if (resized && key) {
+    options.cache?.waitUntil(options.cache.store.put(key, resized.clone()));
+  }
 
-  headers.set("cache-control", CACHE_CONTROL);
-  headers.set("content-type", format);
-  headers.set("vary", "accept");
-  headers.set("x-content-type-options", "nosniff");
-
-  return new Response(response.body, { headers, status: 200 });
+  return resized ?? unavailable();
 };

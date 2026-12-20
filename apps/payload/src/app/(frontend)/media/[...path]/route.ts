@@ -20,12 +20,18 @@ export const GET = async (request: Request, { params }: Context) => {
   const { path: segments } = await params;
   const path = sourcePath(segments);
 
+  // A function, so each resize attempt reads a fresh copy of the original.
   const original = path
-    ? await payloadRest(
-        new Request(new URL(`/api/media/file/${path}`, request.url)),
-        { params: Promise.resolve({ slug: ["media", "file", ...segments] }) }
-      )
+    ? () =>
+        payloadRest(
+          new Request(new URL(`/api/media/file/${path}`, request.url)),
+          { params: Promise.resolve({ slug: ["media", "file", ...segments] }) }
+        )
     : null;
 
-  return serveImage(request, original, env.IMAGES);
+  return serveImage(request, original, env.IMAGES, {
+    onFailure: (format, error) => {
+      console.warn("image resize failed", { error: String(error), format });
+    },
+  });
 };
