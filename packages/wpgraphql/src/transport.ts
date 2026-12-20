@@ -6,6 +6,8 @@ import {
 import type { AccessFetchOptions } from "@patronage/access";
 import { timeUpstream } from "@patronage/launch-logging";
 
+import { WordPressQueryError } from "./response.ts";
+
 /** Where WordPress is and how to get past Cloudflare Access to reach it. */
 export interface WordPressTransportConfig {
   /** The WordPress origin, such as `https://cms.example.org`. */
@@ -23,6 +25,14 @@ export interface WordPressTransportConfig {
   accessPreviewAudience?: string;
   /** The `upstream.<name>` the reads count toward on the wide event. */
   upstreamName?: string;
+  /**
+   * How long to wait for WordPress to answer, in milliseconds, before the
+   * request fails with `WordPressQueryError("timeout")`. Default 30 seconds
+   * ({@link DEFAULT_WORDPRESS_TIMEOUT_MS}); `Infinity` turns the limit off. It
+   * covers the wait for the response headers, so a large original image can
+   * still stream. A `signal` in the request's `init` still works alongside it.
+   */
+  timeoutMs?: number;
   /** Injected for tests; defaults to the global fetch. */
   fetch?: typeof fetch;
 }
@@ -39,6 +49,58 @@ export type WordPressFetch = (
 
 const TRAILING_SLASH = /\/+$/u;
 
+/** The default time limit for a WordPress request: 30 seconds. */
+export const DEFAULT_WORDPRESS_TIMEOUT_MS = 30_000;
+
+/** The longest delay setTimeout takes; longer ones fire at once. */
+const MAX_TIMER_MS = 2_147_483_647;
+
+type Transport = (
+  input: RequestInfo | URL,
+  init?: RequestInit
+) => Promise<Response>;
+
+/**
+ * Wraps the underlying fetch with the time limit, and turns a failure of the
+ * fetch itself into a WordPressQueryError. An abort from the caller's own
+ * signal is rethrown unchanged.
+ */
+const withTimeLimit =
+  (transport: Transport, timeoutMs: number): Transport =>
+  async (input, init) => {
+    const callerSignal = init?.signal ?? undefined;
+    const limit = new AbortController();
+
+    const timer =
+      timeoutMs > MAX_TIMER_MS
+        ? undefined
+        : setTimeout(() => {
+            limit.abort(
+              new WordPressQueryError("timeout", "WordPress request timed out")
+            );
+          }, timeoutMs);
+
+    const signal = callerSignal
+      ? AbortSignal.any([callerSignal, limit.signal])
+      : limit.signal;
+
+    try {
+      return await transport(input, { ...init, signal });
+    } catch (error) {
+      if (callerSignal?.aborted) {
+        throw error;
+      }
+
+      if (limit.signal.aborted) {
+        throw new WordPressQueryError("timeout", "WordPress request timed out");
+      }
+
+      throw new WordPressQueryError("network", "WordPress request failed");
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
 /**
  * Builds the one transport a front-end uses for every WordPress request:
  * GraphQL reads and original media alike.
@@ -51,6 +113,11 @@ const TRAILING_SLASH = /\/+$/u;
  * - Counts each request toward `upstream.<name>` (default `wordpress`) on
  *   the request's wide event from `@patronage/launch-logging`. A 5xx counts as an
  *   error; callers still check the status themselves.
+ * - Ends a request WordPress hasn't answered within `timeoutMs` (default 30
+ *   seconds) with `WordPressQueryError("timeout")`, and turns any other fetch
+ *   failure into `WordPressQueryError("network")`. Both count as errors on
+ *   `upstream.<name>`. An abort from the caller's own `signal` is rethrown
+ *   as it is.
  */
 export const createWordPressFetch = (
   config: WordPressTransportConfig
@@ -58,7 +125,16 @@ export const createWordPressFetch = (
   const { origin } = new URL(config.origin.replace(TRAILING_SLASH, ""));
   const clientId = config.accessClientId ?? "";
   const clientSecret = config.accessClientSecret ?? "";
-  const transport = config.fetch ?? ((input, init) => fetch(input, init));
+  const timeoutMs = config.timeoutMs ?? DEFAULT_WORDPRESS_TIMEOUT_MS;
+
+  if (!(timeoutMs > 0)) {
+    throw new RangeError("WordPress timeoutMs must be a positive number.");
+  }
+
+  const underlying: Transport =
+    config.fetch ?? ((input, init) => fetch(input, init));
+
+  const transport = withTimeLimit(underlying, timeoutMs);
 
   const send = async (
     input: string,
