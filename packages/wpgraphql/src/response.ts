@@ -1,11 +1,21 @@
-/** Why a WPGraphQL read failed. HTTP errors carry the status. */
-export type WordPressQueryErrorCode = "empty" | "graphql" | "http";
+/**
+ * Why a WordPress request failed. HTTP errors carry the status. `timeout` and
+ * `network` come from the transport: its own time limit ended the request, or
+ * the fetch failed before WordPress answered.
+ */
+export type WordPressQueryErrorCode =
+  | "empty"
+  | "graphql"
+  | "http"
+  | "network"
+  | "timeout";
 
 /**
- * A failed WPGraphQL read. Thrown for an HTTP error, a response with GraphQL
- * errors, or one without data, so a caller that caches reads never caches a
- * failure. The message names the status or the GraphQL error messages, never
- * the query, its variables or credentials.
+ * A failed WordPress request. `readGraphQLData` throws it for an HTTP error, a
+ * response with GraphQL errors, or one without data, so a caller that caches
+ * reads never caches a failure; `createWordPressFetch` throws it for a timeout
+ * or a network failure. The message names the code, status or GraphQL error
+ * messages, never the URL, the query, its variables or credentials.
  */
 export class WordPressQueryError extends Error {
   readonly code: WordPressQueryErrorCode;
