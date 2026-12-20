@@ -1,3 +1,5 @@
+import { once } from "node:events";
+
 import { withRequestLog } from "@patronage/launch-logging";
 import { describe, expect, it, vi } from "vitest";
 
@@ -16,14 +18,18 @@ const recorder = (
 /** A fetch that never answers until its signal aborts. */
 const stalled = () =>
   vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>(
-    (_input, init) => {
-      const { promise, reject } = Promise.withResolvers<Response>();
+    async (_input, init) => {
+      const signal = init?.signal;
 
-      init?.signal?.addEventListener("abort", () => {
-        reject(init.signal?.reason);
-      });
+      if (!signal) {
+        throw new Error("The transport sent no signal.");
+      }
 
-      return promise;
+      if (!signal.aborted) {
+        await once(signal, "abort");
+      }
+
+      throw signal.reason;
     }
   );
 
