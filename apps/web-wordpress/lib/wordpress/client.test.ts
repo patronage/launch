@@ -112,13 +112,44 @@ describe(wpQuery, () => {
 
       await wpQuery(document, { uri: "/about/" }, { tags: ["path:/about"] });
 
-      expect(cache.cacheLife).toHaveBeenCalledOnce();
+      expect(cache.cacheLife).toHaveBeenCalledExactlyOnceWith({
+        expire: 30 * 86_400,
+        revalidate: 3600,
+      });
       expect(taggedWith()).toStrictEqual([
         WORDPRESS_CACHE_TAG,
         "path:/about",
         "cG9zdDox",
         "list:post",
       ]);
+    });
+
+    it("is kept for 30 days with only a path tag, which publishing at that path expires", async () => {
+      transport.wordpressFetch.mockResolvedValue(answer({ data: {} }));
+
+      await wpQuery(document, { uri: "/soon/" }, { tags: ["path:/soon"] });
+
+      expect(cache.cacheLife).toHaveBeenCalledExactlyOnceWith({
+        expire: 30 * 86_400,
+        revalidate: 3600,
+      });
+    });
+
+    it("is kept for one day when no edit can expire it", async () => {
+      transport.wordpressFetch.mockResolvedValue(
+        answer(
+          { data: { title: "Settings" } },
+          { headers: { "x-graphql-keys": `${HASH} graphql:Query` } }
+        )
+      );
+
+      await wpQuery(document, { uri: "/" });
+
+      expect(taggedWith()).toStrictEqual([WORDPRESS_CACHE_TAG]);
+      expect(cache.cacheLife).toHaveBeenCalledExactlyOnceWith({
+        expire: 86_400,
+        revalidate: 3600,
+      });
     });
 
     it("does not forward the visitor's Access assertion", async () => {
