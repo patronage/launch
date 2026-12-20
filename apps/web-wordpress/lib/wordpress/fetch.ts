@@ -5,7 +5,9 @@ import { wordpressEnv } from "./env";
 /**
  * CMS reads share the Access transport from @patronage/launch-wpgraphql, including
  * original media requests. Each one counts toward upstream.wordpress on the
- * request's wide event. Settings are read per call so Workers secrets work.
+ * request's wide event, and has the package's default 30-second time limit
+ * (a stalled read throws WordPressQueryError "timeout"). Settings are read per
+ * call so Workers secrets work.
  */
 export const wordpressFetch = (
   input: string,
