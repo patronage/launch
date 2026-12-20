@@ -17,9 +17,15 @@ export const GET = async (request: Request, { params }: Context) => {
   const { path: segments } = await params;
   const path = sourcePath(segments);
 
+  // A function, so each resize attempt fetches the original again (it is
+  // cached at the CMS's edge) instead of holding it in memory.
   const original = path
-    ? await wordpressFetch(`${wordpressEnv().origin}${UPLOADS_PATH}${path}`)
+    ? () => wordpressFetch(`${wordpressEnv().origin}${UPLOADS_PATH}${path}`)
     : null;
 
-  return serveImage(request, original, env.IMAGES);
+  return serveImage(request, original, env.IMAGES, {
+    onFailure: (format, error) => {
+      console.warn("image resize failed", { error: String(error), format });
+    },
+  });
 };

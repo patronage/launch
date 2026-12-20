@@ -4,7 +4,10 @@ Serves CMS images from a front-end's own origin through the [Cloudflare Images b
 
 | Export | Use |
 | --- | --- |
-| `serveImage(request, original, images)` | Resize an original `Response` to the requested width (`IMAGE_WIDTHS`, up to 1600), as AVIF, WebP or JPEG by the browser's `Accept`. SVG and PDF pass through unresized, SVG under a script-free sandbox policy. Anything else, or another width, is a 404. |
+| `serveImage(request, original, images, options?)` | Resize an original to the requested width (`IMAGE_WIDTHS`, up to 1600), trying AVIF, WebP and JPEG in turn by the browser's `Accept` (see [Fallback](#fallback)). `original` is a `Response`, or a function that fetches it, so each attempt reads a fresh copy. SVG and PDF pass through unresized, SVG under a script-free sandbox policy. Anything else, or another width, is a 404. |
+| `negotiateFormats(accept, transform?)` | The ordered formats `serveImage` tries. |
+| `imageCacheKey(request, options?)` | The Workers Cache key `serveImage` uses with `cache`: the canonical transform plus the ordered formats. |
+| `sniffImageType(bytes)` | An image's type from its file signature (JPEG, WebP, AVIF, PNG, GIF), or `null`. |
 | `sourcePath(segments)` | Join route segments into a path, refusing empty, `.` and `..` segments. |
 | `imagePath(src, prefix)`, `mediaPath(url, prefix)` | Point a CMS URL below `prefix` at the route. Other URLs are unchanged. |
 | `imageSrcset(src, width?, height?)` | A `srcset` with one candidate per width up to the original's. For a cropped URL, only the widths the crop fills without enlarging. |
@@ -23,13 +26,30 @@ if (url.pathname.startsWith(`${IMAGE_ROUTE}/`)) {
   const path = sourcePath(
     url.pathname.slice(IMAGE_ROUTE.length + 1).split("/")
   );
+  // A function, so a retry fetches a fresh copy instead of buffering it.
   const original = path
-    ? await wordpressFetch(`${origin}/wp-content/uploads/${path}`)
+    ? () => wordpressFetch(`${origin}/wp-content/uploads/${path}`)
     : null;
 
-  return serveImage(request, original, env.IMAGES);
+  return serveImage(request, original, env.IMAGES, {
+    onFailure: (format, error) => console.warn("resize failed", format, error),
+  });
 }
 ```
+
+## Fallback
+
+`serveImage` asks the binding for the formats from `negotiateFormats`, in order:
+
+1. AVIF, when `Accept` lists it (not at `q=0`) and the output is at most 1,200 px wide and tall ([Cloudflare's AVIF limit](https://developers.cloudflare.com/images/get-started/limits/)). A plain resize's height follows the original, which the route doesn't know, so only its width is checked.
+2. WebP, when `Accept` lists it (not at `q=0`).
+3. JPEG.
+
+When the binding throws, it tries the next format, then the last one once more. Each attempt's output is buffered (up to 20 MB) before the response starts, and `content-type` comes from the bytes' file signature, so WebP returned for an AVIF request is labelled WebP and a body that isn't an image counts as a failure. `onFailure(format, error)` hears about each failed attempt. When every attempt fails, the answer is a 503 with `cache-control: no-store` and `retry-after: 30`.
+
+Pass `original` as a function that fetches it, and each attempt reads a fresh copy. A `Response` is read into memory once and replayed.
+
+Pass `cache: { store: caches.default, waitUntil: ctx.waitUntil.bind(ctx) }` to keep successful resizes in the Workers Cache under `imageCacheKey(request)`: the path, `w`, `ar` and `g`, and the whole ordered format list, so stray query strings and `Accept` spellings don't add entries. Failures are never stored.
 
 ## Crops and focal points
 
