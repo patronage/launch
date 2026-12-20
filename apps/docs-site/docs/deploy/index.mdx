@@ -13,7 +13,7 @@ The front-ends, the MCP server and this site each run as their own Cloudflare Wo
 4. **`pnpm run deploy`** uploads that output with `cf deploy --prebuilt`, which creates the Worker on its first run and provisions any binding resources, such as a KV namespace, that do not exist yet. `pnpm run deploy --preview` runs `cf previews deploy --prebuilt` instead, which names a Worker Preview after the Git branch.
 5. **Workers Builds** runs those commands on every push. See [Workers Builds](/deploy/workers-builds).
 
-The steps are shared in `packages/worker-scripts` (`src/deploy.ts`, `src/secrets.ts`, `src/workers-builds.ts`). Each app keeps a thin script for the steps it uses, defining only what differs, such as build variables or whether it enables Previews. Every Worker has `scripts/deploy.mjs`. `scripts/secrets.mjs` is in `apps/payload`, `apps/web-wordpress` and `apps/emdash`; the docs site declares no secrets, and the MCP gateway sends its secrets from `apps/mcp/scripts/deploy.mjs` rather than a separate secrets script. `scripts/workers-builds.mjs` is in `apps/docs-site`, `apps/payload` and `apps/web-wordpress`. A Worker without Previews, such as the MCP gateway, refuses `--preview` rather than deploying production.
+The steps are shared in `packages/worker-scripts` (`src/deploy.ts`, `src/secrets.ts`, `src/workers-builds.ts`, `src/warm-cache.ts`). Each app keeps a thin script for the steps it uses, defining only what differs, such as build variables or whether it enables Previews. Every Worker has `scripts/deploy.mjs`. `scripts/secrets.mjs` is in `apps/payload`, `apps/web-wordpress` and `apps/emdash`; the docs site declares no secrets, and the MCP gateway sends its secrets from `apps/mcp/scripts/deploy.mjs` rather than a separate secrets script. `scripts/workers-builds.mjs` is in `apps/docs-site`, `apps/payload` and `apps/web-wordpress`. A Worker without Previews, such as the MCP gateway, refuses `--preview` rather than deploying production.
 
 ```bash
 pnpm --filter web-wordpress run deploy             # production
@@ -22,6 +22,16 @@ pnpm --filter web-wordpress run deploy --dry-run   # build and check, upload not
 ```
 
 Locally, sign in with `cf auth login`, or set `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+
+## Warming the page cache
+
+vinext keys its page cache by build, so a new deploy starts with no cached pages. Once the WordPress front end's deploy has finished, render every page once:
+
+```bash
+pnpm --filter web-wordpress run warm-cache https://launch-wordpress.example.com /about
+```
+
+It requests the home page, the key pages you list, then every page in the origin's `/sitemap.xml` (following a sitemap index), 6 at a time. Lower that with `--concurrency=2` for a slow WordPress origin. It doesn't follow redirects: any answer other than 200 is listed as a failure and the script exits 1. For a Preview behind Access, set `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET` to a service token; they are only sent over HTTPS. The front end doesn't serve a sitemap yet, so until it does, pass `--no-sitemap` with the pages you want warm. The options are in `packages/worker-scripts/README.md`.
 
 ## Custom domains
 

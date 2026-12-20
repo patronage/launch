@@ -14,7 +14,8 @@
     "documents": "pnpm codegen && node scripts/documents.ts",
     "deploy": "node scripts/deploy.mjs",
     "secrets": "node scripts/secrets.mjs",
-    "builds:configure": "node scripts/workers-builds.mjs"
+    "builds:configure": "node scripts/workers-builds.mjs",
+    "warm-cache": "node scripts/warm-cache.mjs"
   },
   "dependencies": {
     "@launch/adapter-wordpress": "workspace:*",
