@@ -1,6 +1,7 @@
 import type { TypedDocumentNode } from "@graphql-typed-document-node/core";
 import { ACCESS_ASSERTION_HEADER } from "@patronage/access";
 import {
+  cacheLifeFor,
   persistedQueryBody,
   persistedQueryId,
   readGraphQLData,
@@ -44,9 +45,6 @@ const previewAuthorization = (): string => {
   return `Basic ${btoa(`${previewUser}:${previewPassword}`)}`;
 };
 
-// Pages revalidate hourly as a safety net for a missed purge; so does the data.
-const WORDPRESS_CACHE_LIFE = { expire: 86_400, revalidate: 3600 };
-
 /**
  * A public read, cached in the data cache per query ID and variables (as
  * JSON, so the cache key is a plain string). It is
@@ -60,7 +58,6 @@ const cachedQuery = async (
   tags: string[]
 ): Promise<{ data: unknown }> => {
   "use cache";
-  cacheLife(WORDPRESS_CACHE_LIFE);
 
   const response = await wordpressFetch(wordpressEnv().graphqlUrl, {
     body: persistedQueryBody(id, variablesJson),
@@ -72,11 +69,19 @@ const cachedQuery = async (
   // Throws on an HTTP or GraphQL error, so an error is never cached.
   const data = await readGraphQLData(response);
 
-  cacheTag(
+  const cacheTags = [
     WORDPRESS_CACHE_TAG,
     ...tags,
-    ...smartCacheTags(response.headers.get("x-graphql-keys"))
-  );
+    ...smartCacheTags(response.headers.get("x-graphql-keys")),
+  ];
+
+  cacheTag(...cacheTags);
+  // Chosen from the tags, so only after the response: a read an edit expires
+  // lives 30 days, a read with only the catch-all tag one day. Both refresh
+  // hourly, a safety net for a missed purge. vinext resolves a "use cache"
+  // scope's life when the function returns, and the shortest cacheLife call
+  // wins, so this must be the only one.
+  cacheLife(cacheLifeFor(cacheTags));
 
   return { data };
 };

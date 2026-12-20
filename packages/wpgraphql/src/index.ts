@@ -1,3 +1,5 @@
+export { cacheLifeFor, type WordPressCacheLife } from "./cache-life.ts";
+
 export { pathTag, smartCacheTags, WORDPRESS_CACHE_TAG } from "./cache-tags.ts";
 
 export { persistedQueryBody, persistedQueryId } from "./persisted.ts";
