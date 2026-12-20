@@ -42,6 +42,20 @@ Where the point comes from depends on the CMS. Payload keeps it on each upload a
 
 For a crop, `imageSrcset` offers only the widths the original can fill without enlarging. Where CSS still crops an uncropped image, set `object-position` from the same point.
 
+## Width or density srcset
+
+The package has two `srcset` helpers. Pick by how the image is laid out:
+
+|  | `imageSrcset(src, width, height)` | `imageDensitySrcset(src, renderedWidth, width, height)` |
+| --- | --- | --- |
+| For | Images that stretch with the layout: heroes, full-width figures, columns | Images drawn at a fixed CSS width: cards, thumbnails, avatars |
+| Candidates | One per route width, as `480w`, `768w` and so on | `1x`, `1.5x` and `2x`, each from the narrowest route width that covers it |
+| `sizes` | Needed | Leave it out |
+
+With width candidates, a browser multiplies a fixed-size image by the full device pixel ratio: a phone at 2.625x needs 1,050 px for a 400 px card, so it skips the 1,024 px file and fetches the 1,280 px one. `imageDensitySrcset("/media/photo.jpg", 400)` gives `?w=480 1x, ?w=768 1.5x, ?w=1024 2x`, so that phone gets 1,024 px, and the extra detail past 2x is very hard to see. A width already offered for a lower density is dropped, and passing the original's width and height (as with `imageSrcset`) keeps it from offering a width the original or its crop can't fill. Both work on cropped and signed URLs, and both are undefined for SVG, PDF and external images.
+
+An image with a `width` attribute that CSS then stretches is not fixed width: give it `imageSrcset` and `sizes`, or it looks soft on large screens.
+
 ## Signed crops
 
 Cloudflare bills each unique source image and transform once a month, so unsigned crop URLs would let anyone invent transforms: five widths, a dozen ratios and ten thousand two-decimal points come to about 600,000 billable variants per image. Signing limits the route to crops the site's own server asked for.
@@ -64,4 +78,4 @@ Cloudflare bills $0.50 per 1,000 unique transformations a month after 5,000 free
 
 ## Reference
 
-The package's exports (`serveImage`, `imageTransform`, `cropSrc`, `signedCropSrc`, `imagePath`, `mediaPath`, `imageSrcset`, `rewriteMediaUrls`, `sourcePath`) are listed in its [README](https://github.com/patronage/launch/tree/main/packages/images). The WordPress front end's route is `apps/web-wordpress/app/media/[...path]/route.ts`, and Payload's is `apps/payload/src/app/(frontend)/media/[...path]/route.ts`.
+The package's exports (`serveImage`, `imageTransform`, `cropSrc`, `signedCropSrc`, `imagePath`, `mediaPath`, `imageSrcset`, `imageDensitySrcset`, `rewriteMediaUrls`, `sourcePath`) are listed in its [README](https://github.com/patronage/launch/tree/main/packages/images). The WordPress front end's route is `apps/web-wordpress/app/media/[...path]/route.ts`, and Payload's is `apps/payload/src/app/(frontend)/media/[...path]/route.ts`.

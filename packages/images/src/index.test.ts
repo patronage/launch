@@ -4,6 +4,7 @@ import type { ImagesBinding } from ".";
 import {
   cropSrc,
   formatGravity,
+  imageDensitySrcset,
   imagePath,
   imageSrcset,
   imageTransform,
@@ -56,6 +57,55 @@ describe(imageSrcset, () => {
     expect(imageSrcset("/media/logo.svg", 300)).toBeUndefined();
     expect(imageSrcset("https://elsewhere.example/a.jpg", 300)).toBeUndefined();
     expect(imageSrcset("/api/media/file/a.jpg", 300)).toBeUndefined();
+  });
+});
+
+describe(imageDensitySrcset, () => {
+  it("offers 1x, 1.5x and 2x from the narrowest covering widths", () => {
+    expect(imageDensitySrcset("/media/photo.jpg", 400)).toBe(
+      "/media/photo.jpg?w=480 1x, /media/photo.jpg?w=768 1.5x, /media/photo.jpg?w=1024 2x"
+    );
+  });
+
+  it("drops a width already offered", () => {
+    expect(imageDensitySrcset("/media/photo.jpg", 300)).toBe(
+      "/media/photo.jpg?w=480 1x, /media/photo.jpg?w=768 2x"
+    );
+  });
+
+  it("stops at the widest route width", () => {
+    expect(imageDensitySrcset("/media/photo.jpg", 900)).toBe(
+      "/media/photo.jpg?w=1024 1x, /media/photo.jpg?w=1600 1.5x"
+    );
+    expect(imageDensitySrcset("/media/photo.jpg", 1500)).toBe(
+      "/media/photo.jpg?w=1600 1x"
+    );
+  });
+
+  it("never offers more than the original fills", () => {
+    expect(imageDensitySrcset("/media/photo.jpg", 400, 700)).toBe(
+      "/media/photo.jpg?w=480 1x, /media/photo.jpg?w=768 1.5x"
+    );
+  });
+
+  it("works on cropped and signed URLs", () => {
+    const src = "/media/photo.jpg?ar=3:2&g=0.5x0.3&sig=abc";
+
+    expect(imageDensitySrcset(src, 400, 4000, 3000)).toBe(
+      `${src}&w=480 1x, ${src}&w=768 1.5x, ${src}&w=1024 2x`
+    );
+    // A 1000x600 original fills a 3:2 crop up to 900 wide.
+    expect(imageDensitySrcset(src, 400, 1000, 600)).toBe(
+      `${src}&w=480 1x, ${src}&w=768 1.5x`
+    );
+  });
+
+  it("has none for files the route doesn't resize", () => {
+    expect(imageDensitySrcset("/media/logo.svg", 200)).toBeUndefined();
+    expect(
+      imageDensitySrcset("https://elsewhere.example/a.jpg", 200)
+    ).toBeUndefined();
+    expect(imageDensitySrcset("/media/a.jpg", 0)).toBeUndefined();
   });
 });
 

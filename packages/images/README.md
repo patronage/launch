@@ -8,6 +8,7 @@ Serves CMS images from a front-end's own origin through the [Cloudflare Images b
 | `sourcePath(segments)` | Join route segments into a path, refusing empty, `.` and `..` segments. |
 | `imagePath(src, prefix)`, `mediaPath(url, prefix)` | Point a CMS URL below `prefix` at the route. Other URLs are unchanged. |
 | `imageSrcset(src, width?, height?)` | A `srcset` with one candidate per width up to the original's. For a cropped URL, only the widths the crop fills without enlarging. |
+| `imageDensitySrcset(src, renderedWidth, width?, height?)` | A `1x`, `1.5x`, `2x` `srcset` for an image drawn at a fixed CSS width, each from the narrowest route width that covers it, capped by the original (or crop). Use it on an `<img>` without `sizes`. |
 | `cropSrc(src, { ratio, gravity? })` | Ask the route for a crop: `ar` (one of `IMAGE_RATIOS`, such as `3:2`) and `g` (`auto`, `face`, or a focal point `XxY` from 0 to 1, two decimals). |
 | `signedCropSrc(src, crop, key)` | `cropSrc` plus a `sig` the route checks when `serveImage` has a `signingKey`. Server only. |
 | `imageTransform(request, options?)` | The binding options a request maps to, or `null` for one the route refuses. `serveImage` uses it. |
@@ -30,6 +31,13 @@ if (url.pathname.startsWith(`${IMAGE_ROUTE}/`)) {
   return serveImage(request, original, env.IMAGES);
 }
 ```
+
+## Which srcset
+
+- **The image stretches with the layout** (a hero, a full-width figure): `imageSrcset(src, width, height)` with a `sizes` attribute.
+- **The image is drawn at a fixed width** (a 400 px card, an avatar): `imageDensitySrcset(src, 400, width, height)`, without `sizes`. A browser multiplies a fixed width by the full device pixel ratio, so a 2.625x phone given width candidates fetches 1,280 px for a 400 px card; density candidates stop at 2x (1,024 px).
+
+An `<img>` with a `width` attribute that CSS then stretches still needs `sizes`, or it looks soft on large screens.
 
 ## Crops and focal points
 
