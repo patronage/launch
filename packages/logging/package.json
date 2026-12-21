@@ -54,8 +54,8 @@
   },
   "devDependencies": {
     "@types/node": "catalog:",
-    "jose": "6.2.19",
-    "tsdown": "0.23.7",
+    "jose": "6.3.1",
+    "tsdown": "0.23.11",
     "vitest": "catalog:"
   },
   "engines": {

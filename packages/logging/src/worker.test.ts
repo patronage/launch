@@ -351,6 +351,7 @@ describe(timedD1, () => {
           await expect(statement.all()).resolves.toStrictEqual({
             results: ["select 1"],
           });
+
           await database.batch([statement, database.prepare("select 2")]);
 
           return new Response(null, { status: 204 });

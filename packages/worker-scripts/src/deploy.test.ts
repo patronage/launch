@@ -41,6 +41,7 @@ describe(deploy, () => {
     deploy(ctx, withSecrets);
 
     const [, upload] = ctx.spawnCalls;
+
     expect(upload?.args).toStrictEqual([
       "exec",
       "cf",

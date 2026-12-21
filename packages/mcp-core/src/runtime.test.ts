@@ -716,6 +716,7 @@ describe(BaseGatewayRuntime, () => {
 
     it("starts retention cleanup before any execute call and prunes resolved feedback after a restart", async () => {
       const run = harness();
+
       await expect(run.storage.getAlarm()).resolves.toBeNull();
 
       const filed = await run.runtime.submitFeedback(
@@ -731,6 +732,7 @@ describe(BaseGatewayRuntime, () => {
       await expect(run.storage.getAlarm()).resolves.toBe(
         Date.now() + PAUSED_MAX_AGE_MS
       );
+
       await run.runtime.updateFeedback(filed.id, {
         status: "resolved",
         note: "Documented",
@@ -741,6 +743,7 @@ describe(BaseGatewayRuntime, () => {
       const restarted = harness(run);
       vi.setSystemTime(Date.now() + CLOSED_RETENTION_MS + 1);
       await restarted.runtime.alarm();
+
       await expect(
         restarted.runtime.getFeedback(filed.id, requester.subjectOpaque)
       ).resolves.toBeUndefined();

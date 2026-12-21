@@ -76,6 +76,7 @@ const rejectedWith = async <T>(
 describe("previewValue and deepEqual", () => {
   it("truncates long strings to the preview limit", () => {
     const preview = previewValue("x".repeat(600));
+
     expect(preview).toHaveLength(401);
     expect(preview.endsWith("…")).toBeTruthy();
   });
@@ -109,6 +110,7 @@ describe(preflightOperations, () => {
     );
 
     const [first] = preflight.operations;
+
     expect(first).toBeDefined();
     expect(first).toMatchObject({
       modifiedGmt: "2026-09-01T10:00:00",
@@ -149,6 +151,7 @@ describe(preflightOperations, () => {
 
   it("rejects a stale expected_modified_gmt with a typed error", async () => {
     vi.stubGlobal("fetch", () => Response.json(record()));
+
     await expect(
       preflightOperations(
         client,
@@ -262,6 +265,7 @@ describe(applyOperations, () => {
 
   it("returns readback_mismatch when a requested field did not land", async () => {
     const receipt = await runOne(() => Response.json(record()));
+
     expect(receipt.status).toBe("failed");
     expect(receipt.operations[0]?.status).toBe("failed");
     expect(receipt.operations[0]?.error?.code).toBe("readback_mismatch");

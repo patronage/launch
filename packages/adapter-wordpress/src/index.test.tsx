@@ -109,6 +109,7 @@ describe("WordPress adapter", () => {
     }).toPage(wordpressHomeFixture);
 
     const block = responsive?.sections[4]?.block;
+
     expect(block?.type === "media" && block.media.image.src).toBe(
       "/wp-content/uploads/2026/10/harvest.jpg"
     );
