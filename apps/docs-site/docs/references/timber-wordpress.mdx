@@ -31,4 +31,4 @@ pnpm --filter cms-wordpress-timber run setup    # composer install, build CSS, D
 pnpm --filter cms-wordpress-timber dev:css      # rebuild the CSS while editing views
 ```
 
-The site is at `http://localhost:8090/`, so it can run beside the headless install on 8080. It deploys with the same kit as the headless install. See [Deploying WordPress](/deploy/wordpress).
+The site is at `http://localhost:8090/`, so it can run beside the headless install on 8080. It deploys with the same kit as the headless install. Timber 2.6 needs PHP's `xmlreader` extension, on the server and on the machine that runs Composer for the build. See [Deploying WordPress](/deploy/wordpress).

@@ -12,7 +12,7 @@ Traditional WordPress: the same editor and content as [`apps/cms-wordpress-headl
 
 ## Run it
 
-Needs Docker and pnpm (for the theme's CSS). Composer runs in its official image (`pnpm --filter cms-wordpress-timber composer -- update` to change versions).
+Needs Docker and pnpm (for the theme's CSS). Composer runs in its official image (`pnpm --filter cms-wordpress-timber composer -- update` to change versions). Timber 2.6 needs PHP's `xmlreader` extension, on the server and wherever Composer runs; the Docker images have it.
 
 ```sh
 pnpm --filter cms-wordpress-timber run setup # composer install, build CSS, start Docker, install and seed
