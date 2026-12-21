@@ -16,21 +16,21 @@
   },
   "dependencies": {
     "@launch/content-model": "workspace:*",
-    "html-react-parser": "6.1.10",
+    "html-react-parser": "6.1.13",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@graphql-codegen/cli": "7.4.6",
     "@graphql-codegen/typescript": "6.1.2",
     "@graphql-codegen/typescript-operations": "6.2.0",
-    "@graphql-typed-document-node/core": "3.2.0",
+    "@graphql-typed-document-node/core": "3.3.0",
     "@launch/ui": "workspace:*",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "graphql": "17.1.0",
     "react": "catalog:",
     "react-dom": "catalog:",
-    "typescript": "7.0.2",
+    "typescript": "7.1.2",
     "vitest": "catalog:"
   },
   "peerDependencies": {

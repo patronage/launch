@@ -28,7 +28,7 @@ The front-end's WordPress plumbing is on npm, with no framework code in it, so a
 - **`@patronage/launch-images`**: `serveImage` resizes a WordPress upload with the Cloudflare Images binding at `/media`, because vinext's `/_next/image` only resizes files in `public/` on Workers. `imagePath`, `imageSrcset` and `rewriteMediaUrls` point a page's images at that route. Crops around an editor's focal point and signed crop URLs are in [Images](/references/images).
 - **`@patronage/launch-logging`**: `withRequestLog` wraps the Worker entry so each request prints one wide event, with vinext's cache result and the `upstream.wordpress` totals. `withProbeGuard`, inside it, answers scanner paths such as `/.env` and `/wp-login.php` with an empty 404 before vinext runs.
 
-On the Pages Router, cache each public read with `unstable_cache` from `next/cache` under its Smart Cache tags, and run vinext's cache on KV (`kvDataAdapter`) so a revalidation reaches every isolate.
+On the App Router, cache each public read in a `"use cache: remote"` function, as `cachedQuery` in `apps/web-wordpress/lib/wordpress/client.ts` does, so it lands in KV and every isolate and deploy shares it. vinext is moving plain `"use cache"` to each isolate's memory, as Next.js does. On the Pages Router, cache each public read with `unstable_cache` from `next/cache` under its Smart Cache tags, and run vinext's cache on KV (`kvDataAdapter`) so a revalidation reaches every isolate.
 
 ## Editing
 
