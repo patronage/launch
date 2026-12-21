@@ -85,6 +85,7 @@ pnpm dev        # vite dev with the Cloudflare plugin
 pnpm build      # generate the approval card in mcp-core, then vite build
 pnpm typecheck
 pnpm deploy     # build and cf deploy; pass --dry-run to check without uploading
+pnpm builds:configure   # deploy from main through Workers Builds, with the build-time variables below
 ```
 
 The tests live with the packages: `pnpm --filter "@patronage/mcp-*" test`. The packages and `@patronage/access` are versioned with Changesets and published to npm from `main` with `pnpm release`. A change to a package needs a changeset (`pnpm changeset`); the steps are in the docs site's MCP reference, under Releasing the npm packages.
