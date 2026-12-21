@@ -13,6 +13,7 @@
     "smoke": "node scripts/smoke.mjs",
     "generate": "pnpm payload generate:types && pnpm payload generate:importmap",
     "seed": "pnpm payload run scripts/seed.ts",
+    "seed:forms": "pnpm payload run scripts/seed-forms.ts",
     "record-fixture": "pnpm payload run scripts/record-fixture.ts",
     "db": "docker compose up -d --wait",
     "db:stop": "docker compose stop",

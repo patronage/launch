@@ -193,18 +193,30 @@ export const heroes = ({
   },
 });
 
+/**
+ * The pages that open with a form section, and that section. `layouts` puts
+ * them first on a full seed; `seedFormSections` adds them to pages seeded
+ * before the forms existed.
+ */
+export const formSections = (
+  form: SeedRefs["form"]
+): Record<"apply" | "get-involved", Layout[number]> => ({
+  apply: formSection(form("Garden application")),
+  "get-involved": formSection(
+    form("Volunteer sign-up"),
+    "Volunteer with us",
+    "Tell us how you'd like to help and we'll match you with a garden."
+  ),
+});
+
 export const layouts = ({
   form,
   image,
   page,
 }: SeedRefs): Record<PageSlug, Layout> => ({
-  apply: [formSection(form("Garden application"))],
+  apply: [formSections(form).apply],
   "get-involved": [
-    formSection(
-      form("Volunteer sign-up"),
-      "Volunteer with us",
-      "Tell us how you'd like to help and we'll match you with a garden."
-    ),
+    formSections(form)["get-involved"],
     {
       blockType: "callToAction",
       heading: "Ready to start?",

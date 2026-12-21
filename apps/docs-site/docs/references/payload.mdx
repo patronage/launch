@@ -54,6 +54,8 @@ Media is not copied; it stays in R2. `pnpm --filter @launch/payload db:recreate`
 
 `pnpm --filter @launch/payload seed` builds the same invented site as the WordPress seed, so the two references can be compared page by page.
 
+A full seed resets the demo pages. On a site seeded before its forms existed, `pnpm --filter @launch/payload seed:forms` creates the two demo forms and adds the Apply and Get involved form sections, leaving everything else alone. The WordPress installs have the same `seed:forms` script.
+
 - **Pages** hold a `layout` of blocks, one per section in the content model, each with a Section options tab (skin, width, padding, anchor, hidden). Field names match the WordPress page builder, so the Payload adapter only maps rich text, links and media.
 - **Heroes** come in five variants, one of them free-form rich text.
 - **Rich text** is Lexical, with blocks for buttons, images, pullquotes and video or X embeds.
