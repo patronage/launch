@@ -34,6 +34,7 @@ await main(root, (ctx) => {
       "APPROVAL_REQUIRED",
       "DEPLOYMENT_ENVIRONMENT",
       "FEEDBACK_MAINTAINER",
+      "FEEDBACK_READER_AUD",
       "PAYLOAD_WORKER",
       "PAYLOAD_API_URL",
       "PAYLOAD_ADMIN_URL",

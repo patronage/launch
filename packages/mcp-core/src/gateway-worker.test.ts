@@ -273,13 +273,15 @@ const env = testGatewayEnv({
 const APPROVAL_ORIGIN = "https://launch-mcp.example.com";
 
 const accessIdentity = async (
-  claims: JWTPayload = {}
+  claims: JWTPayload = {},
+  audience: string | string[] = env.ACCESS_AUD
 ): Promise<{ publicKey: CryptoKey; token: string }> => {
   const { privateKey, publicKey } = await generateKeyPair("RS256");
 
   const token = await new SignJWT({
-    email: "editor@example.com",
-    sub: "end-to-end-subject",
+    ...(claims.common_name
+      ? { sub: "" }
+      : { email: "editor@example.com", sub: "end-to-end-subject" }),
     type: "app",
     ...claims,
   })
@@ -287,7 +289,7 @@ const accessIdentity = async (
     .setIssuedAt()
     .setExpirationTime("5m")
     .setIssuer(env.ACCESS_TEAM_DOMAIN)
-    .setAudience(env.ACCESS_AUD)
+    .setAudience(audience)
     .sign(privateKey);
 
   return { publicKey, token };
@@ -1547,10 +1549,173 @@ const feedbackRequest = (
   return new Request(`${APPROVAL_ORIGIN}${path}`, request);
 };
 
+describe("feedback reader", () => {
+  beforeEach(resetRuntime);
+
+  const path = "/mcp/feedback/queue";
+  const audience = "queue-reader";
+  const service = { common_name: "weekly.access" };
+  const readerEnv = { ...env, FEEDBACK_READER_AUD: audience };
+
+  it("serves the current queue to the reader service without a maintainer token", async () => {
+    const events: unknown[] = [];
+    const { publicKey, token } = await accessIdentity(service, [audience]);
+
+    const response = await collectingWorker(publicKey, events).fetch(
+      feedbackRequest(path, token),
+      readerEnv,
+      executionContext()
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    await expect(response.json()).resolves.toStrictEqual({
+      reports: [FEEDBACK_REPORT],
+    });
+    expect(runtimeCalls).toStrictEqual([{ method: "listFeedbackQueue" }]);
+    expect(events[0]).toMatchObject({
+      feedback: { action: "queue" },
+      mcp: { outcome: "success", tool: "feedback_queue" },
+    });
+  });
+
+  it("keeps report text and credentials out of the wide event", async () => {
+    const events: unknown[] = [];
+    const { publicKey, token } = await accessIdentity(service, audience);
+    const worker = collectingWorker(publicKey, events);
+
+    const response = await worker.fetch(
+      feedbackRequest(path, token),
+      readerEnv,
+      executionContext()
+    );
+
+    expect(response.status).toBe(200);
+
+    const logged = JSON.stringify(events);
+
+    expect(logged).not.toContain(FEEDBACK_REPORT.summary);
+    expect(logged).not.toContain(service.common_name);
+    expect(logged).not.toContain(token);
+  });
+
+  it.each([
+    ["unset", env],
+    [
+      "the same as the gateway",
+      { ...env, FEEDBACK_READER_AUD: env.ACCESS_AUD },
+    ],
+    ["distinct", readerEnv],
+  ] as const)(
+    "denies a gateway service when the reader audience is %s",
+    async (_, config) => {
+      const { publicKey, token } = await accessIdentity(service);
+      const worker = collectingWorker(publicKey, []);
+
+      const response = await worker.fetch(
+        feedbackRequest(path, token),
+        config,
+        executionContext()
+      );
+
+      expect(response.status).toBe(403);
+      expect(runtimeCalls).toHaveLength(0);
+    }
+  );
+
+  it("requires a signed Access assertion", async () => {
+    const worker = createWorker({
+      connectors: [fakeConnector],
+      drain: () => {},
+    });
+
+    const response = await worker.fetch(
+      new Request(`${APPROVAL_ORIGIN}${path}`),
+      readerEnv,
+      executionContext()
+    );
+
+    expect(response.status).toBe(403);
+    expect(runtimeCalls).toHaveLength(0);
+  });
+
+  it("requires a service identity even on the reader application", async () => {
+    const { publicKey, token } = await accessIdentity({}, audience);
+    const worker = collectingWorker(publicKey, []);
+
+    const response = await worker.fetch(
+      feedbackRequest(path, token),
+      readerEnv,
+      executionContext()
+    );
+
+    expect(response.status).toBe(403);
+    expect(runtimeCalls).toHaveLength(0);
+  });
+
+  it.each([
+    ["POST", path, 405],
+    ["HEAD", path, 405],
+    ["GET", `${path}?status=resolved`, 400],
+    ["GET", "/mcp/feedback", 403],
+    ["GET", `/mcp/feedback/${FEEDBACK_REPORT.id}`, 403],
+    ["POST", `/mcp/feedback/${FEEDBACK_REPORT.id}`, 403],
+    ["GET", "/mcp/approvals/exec_1", 403],
+    ["POST", "/mcp", 403],
+  ] as const)(
+    "rejects reader %s %s even with the maintainer header",
+    async (method, route, status) => {
+      const { publicKey, token } = await accessIdentity(service, audience);
+      const worker = collectingWorker(publicKey, []);
+
+      const config = {
+        ...readerEnv,
+        FEEDBACK_MAINTAINER_TOKEN: MAINTAINER_TOKEN,
+      };
+
+      const request = feedbackRequest(route, token, {
+        ...(method === "POST" && { body: { status: "resolved" } }),
+        maintainer: MAINTAINER_TOKEN,
+        method,
+      });
+
+      const response = await worker.fetch(request, config, executionContext());
+
+      expect(response.status).toBe(status);
+      expect(runtimeCalls).toHaveLength(0);
+    }
+  );
+
+  it.each([path, "/mcp"])(
+    "refuses an assertion shared by both apps on %s",
+    async (route) => {
+      const { publicKey, token } = await accessIdentity(service, [
+        audience,
+        env.ACCESS_AUD,
+      ]);
+
+      const worker = collectingWorker(publicKey, []);
+
+      const response = await worker.fetch(
+        feedbackRequest(route, token),
+        readerEnv,
+        executionContext()
+      );
+
+      expect(response.status).toBe(403);
+      expect(runtimeCalls).toHaveLength(0);
+    }
+  );
+});
+
 describe("feedback maintainer route", () => {
   beforeEach(resetRuntime);
 
-  const maintainerEnv = { ...env, FEEDBACK_MAINTAINER_TOKEN: MAINTAINER_TOKEN };
+  const maintainerEnv = {
+    ...env,
+    FEEDBACK_MAINTAINER_TOKEN: MAINTAINER_TOKEN,
+    FEEDBACK_READER_AUD: "queue-reader",
+  };
 
   it("does not exist on a deployment with no maintainer token", async () => {
     const { publicKey, token } = await accessIdentity();

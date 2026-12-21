@@ -21,6 +21,8 @@ export interface GatewayEnv {
   // Turns on the maintainer's `/mcp/feedback` routes. Without it they answer
   // 404, and agents can still submit feedback.
   FEEDBACK_MAINTAINER_TOKEN?: string;
+  // Separate Access application for the read-only queue. Never a gateway audience.
+  FEEDBACK_READER_AUD?: string;
   // Bound to the deployment's `BaseGatewayRuntime` subclass.
   GATEWAY_RUNTIME: DurableObjectNamespace;
   // Cloudflare Images, for the thumbnail an approval shows beside a file.

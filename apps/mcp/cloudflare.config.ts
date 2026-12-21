@@ -95,6 +95,8 @@ export default defineConfig({
       DEPLOYMENT_ENVIRONMENT: bindings.text(deploymentEnvironment),
       // Sent as X-Feedback-Maintainer-Token on the /mcp/feedback routes.
       FEEDBACK_MAINTAINER_TOKEN: feedbackMaintainerOn && bindings.secret(),
+      // Only GET /mcp/feedback/queue uses this Access application.
+      FEEDBACK_READER_AUD: bindings.text(process.env.FEEDBACK_READER_AUD ?? ""),
       // Runs the model's code in a Dynamic Worker (paid plan, open beta).
       GATEWAY_RUNTIME: bindings.durableObject({
         exportName: "GatewayRuntime",

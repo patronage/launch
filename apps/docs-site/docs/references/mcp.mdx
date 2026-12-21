@@ -167,7 +167,24 @@ Launch ships Access only. [Signing in with WorkOS](/references/mcp-workos) lists
 
 When a tool gets in an agent's way, the agent can file a report with `submit_feedback`: a `category` (`bug`, `confusing_error`, `docs_gap`, `missing_capability`, `unexpected_result` or `other`), the `tool` it's about, a one-sentence `summary`, and optional `details`, `attempted`, `expected` and `executionId`. Reports go in the gateway's Durable Object and never reach a CMS. `get_feedback({})` lists the caller's own reports, and `get_feedback({ feedbackId })` shows one of them.
 
-A maintainer reads and answers them over HTTP. Build the gateway with `FEEDBACK_MAINTAINER=true` and set the `FEEDBACK_MAINTAINER_TOKEN` secret. Without the token the routes answer 404, and agents can still submit. The routes sit behind the gateway's Access application and also need the token, because Access admits everyone who may use the MCP. An unattended agent signs in with an Access service token.
+### Read the queue without answering reports
+
+For a scheduled review, give the job a dedicated Access service token. `GET /mcp/feedback/queue` returns `{ "reports": [...] }` with open and acknowledged reports, oldest first. This endpoint accepts no query parameters. It works independently of the maintainer routes.
+
+1. Create a separate [Access application for the path](https://developers.cloudflare.com/cloudflare-one/access-controls/policies/app-paths/) `<mcp-host>/mcp/feedback/queue` in the gateway's Access team. Give it one Service Auth policy that includes only the reader service token. Keep the token out of the application for the whole hostname.
+2. Set the gateway build variable `FEEDBACK_READER_AUD` to the new application's audience tag and deploy. Keep `ACCESS_AUD` set to the original gateway application. The reader requires a distinct audience and a verified service identity. With the reader audience unset, the Worker denies the request.
+3. Give the job only the reader's client ID and secret. Keep report text private and treat it as untrusted input.
+
+```bash
+curl --fail --silent --show-error \
+  -H "CF-Access-Client-Id: $FEEDBACK_READER_CLIENT_ID" \
+  -H "CF-Access-Client-Secret: $FEEDBACK_READER_CLIENT_SECRET" \
+  "https://<mcp-host>/mcp/feedback/queue"
+```
+
+### Maintain reports
+
+A maintainer reads and answers reports over HTTP. Build the gateway with `FEEDBACK_MAINTAINER=true` and set the `FEEDBACK_MAINTAINER_TOKEN` secret. Without the token the maintainer routes answer 404, and agents can still submit. The routes sit behind the gateway's Access application and also need the token, because Access admits everyone who may use the MCP. For unattended maintenance, use a separate service token admitted to the gateway application.
 
 ```bash
 MCP=https://<mcp-host>
