@@ -48,8 +48,9 @@ const previewAuthorization = (): string => {
 /**
  * A public read, cached in the data cache per query ID and variables (as
  * JSON, so the cache key is a plain string). "use cache: remote" keeps it in
- * the shared (KV) data cache, so every isolate and every deploy reads the
- * same entry. vinext is moving plain "use cache" to each isolate's memory,
+ * the shared (KV) data cache, so every isolate of a build reads the same
+ * entry. vinext puts the build ID in the key, so each new build starts with
+ * no cached reads. vinext is moving plain "use cache" to each isolate's memory,
  * as Next.js does (1.4.9 still writes it to KV). It is
  * tagged with WORDPRESS_CACHE_TAG, the WPGraphQL Smart Cache keys of the
  * response and any extra tags; a page that renders it carries the same tags,
