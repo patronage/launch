@@ -5,7 +5,7 @@
 // Production builds only: the gateway has no Previews (scripts/deploy.mjs).
 import path from "node:path";
 
-import { main, run } from "@launch/worker-scripts/script";
+import { main, run, ScriptError } from "@launch/worker-scripts/script";
 import {
   readBuiltWorkerConfig,
   summarize,
@@ -14,8 +14,16 @@ import { configureWorkersBuilds } from "@launch/worker-scripts/workers-builds";
 
 const root = path.resolve(import.meta.dirname, "..");
 
-await main(root, (ctx) =>
-  configureWorkersBuilds(ctx, {
+await main(root, (ctx) => {
+  // Left unset, every Builds deploy would apply writes with no person
+  // approving them. Make the choice explicit.
+  if (!["true", "false"].includes(ctx.env.APPROVAL_REQUIRED ?? "")) {
+    throw new ScriptError(
+      "Set APPROVAL_REQUIRED to true or false: Builds deploys keep only the value set now."
+    );
+  }
+
+  return configureWorkersBuilds(ctx, {
     // Everything cloudflare.config.ts reads at build time. A value left out
     // here is blanked by the next Builds deploy, which drops that backend.
     buildVariables: [
@@ -46,5 +54,5 @@ await main(root, (ctx) =>
 
       return Promise.resolve(summarize(readBuiltWorkerConfig(ctx.root)));
     },
-  })
-);
+  });
+});
