@@ -72,11 +72,15 @@ const challengeAccess = (log: McpRequestLogger): AccessResult => {
 export const verifyAccess = async (
   request: Request,
   env: GatewayEnv,
-  deps: AccessDeps
+  deps: AccessDeps,
+  scope: "gateway" | "feedback-reader" = "gateway"
 ): Promise<AccessResult> => {
   const { log } = deps;
+  const readerAudience = env.FEEDBACK_READER_AUD?.trim();
+  const reader = scope === "feedback-reader";
+  const audience = reader ? readerAudience : env.ACCESS_AUD;
 
-  if (!env.ACCESS_AUD) {
+  if (!env.ACCESS_AUD || !audience || (reader && audience === env.ACCESS_AUD)) {
     return denyAccess(request, log, "missing_audience");
   }
 
@@ -91,7 +95,7 @@ export const verifyAccess = async (
   }
 
   const options: Parameters<typeof verifyAccessJwt>[1] = {
-    audience: env.ACCESS_AUD,
+    audience,
     teamDomain: env.ACCESS_TEAM_DOMAIN,
   };
 
@@ -102,6 +106,20 @@ export const verifyAccess = async (
   const result = await verifyAccessJwt(token, options);
 
   if (!result.ok) {
+    return denyAccess(request, log, "invalid_token");
+  }
+
+  // An assertion for both apps would give the reader access to ordinary tools.
+  const audiences = result.identity.claims.aud;
+  const otherAudience = reader ? env.ACCESS_AUD : readerAudience;
+
+  const shared =
+    otherAudience &&
+    otherAudience !== audience &&
+    Array.isArray(audiences) &&
+    audiences.includes(otherAudience);
+
+  if (shared || (reader && result.identity.kind !== "service")) {
     return denyAccess(request, log, "invalid_token");
   }
 

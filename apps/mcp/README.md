@@ -60,6 +60,8 @@ The approval runs as the approver, through the same Access sign-in. `APPROVAL_CS
 
 ## Agent feedback
 
+For a read-only queue, put `/mcp/feedback/queue` behind a separate Access application on the same hostname. Admit only the reader service token there and keep it out of the gateway application. Build with that path application's audience tag in `FEEDBACK_READER_AUD`. The reader can fetch open and acknowledged reports with one GET and no maintainer secret. See [Agent feedback](../docs-site/docs/references/mcp.mdx#agent-feedback).
+
 Build with `FEEDBACK_MAINTAINER=true` and set the `FEEDBACK_MAINTAINER_TOKEN` secret to read and answer reports over `/mcp/feedback`. Without it those routes answer 404, and agents can still submit. The routes are described in the docs site's MCP reference, under Agent feedback.
 
 ## Signing in
@@ -90,7 +92,7 @@ pnpm builds:configure   # deploy from main through Workers Builds, with the buil
 
 The tests live with the packages: `pnpm --filter "@patronage/mcp-*" test`. The packages and `@patronage/access` are versioned with Changesets and published to npm from `main` with `pnpm release`. A change to a package needs a changeset (`pnpm changeset`); the steps are in the docs site's MCP reference, under Releasing the npm packages.
 
-Text bindings come from the environment at build time (`WORKER_NAME`, `WORKER_DOMAIN`, `ACCESS_AUD`, `ACCESS_TEAM_DOMAIN`, `WORDPRESS_API_URL`, `DEPLOYMENT_ENVIRONMENT`, `APPROVAL_REQUIRED`, `FEEDBACK_MAINTAINER`, for Payload `PAYLOAD_WORKER` or `PAYLOAD_API_URL`, plus `PAYLOAD_ADMIN_URL`, and for EmDash `EMDASH_WORKER` or `EMDASH_API_URL`, plus `EMDASH_ADMIN_URL`, and for the logs connector `LOGS_CATALOG_ACCOUNT_ID`, `LOGS_CATALOG_BUCKET` and `LOGS_CATALOG_NAMESPACE`). For `vite dev` and `vite preview`, put them in `.dev.vars` as well. The first deploy needs every secret in the environment; later deploys keep the stored values. `LOADER` needs the Workers paid plan (Dynamic Workers are in open beta).
+Text bindings come from the environment at build time (`WORKER_NAME`, `WORKER_DOMAIN`, `ACCESS_AUD`, `ACCESS_TEAM_DOMAIN`, `WORDPRESS_API_URL`, `DEPLOYMENT_ENVIRONMENT`, `APPROVAL_REQUIRED`, `FEEDBACK_MAINTAINER`, `FEEDBACK_READER_AUD`, for Payload `PAYLOAD_WORKER` or `PAYLOAD_API_URL`, plus `PAYLOAD_ADMIN_URL`, and for EmDash `EMDASH_WORKER` or `EMDASH_API_URL`, plus `EMDASH_ADMIN_URL`, and for the logs connector `LOGS_CATALOG_ACCOUNT_ID`, `LOGS_CATALOG_BUCKET` and `LOGS_CATALOG_NAMESPACE`). For `vite dev` and `vite preview`, put them in `.dev.vars` as well. The first deploy needs every secret in the environment; later deploys keep the stored values. `LOADER` needs the Workers paid plan (Dynamic Workers are in open beta).
 
 ## Still to come
 

@@ -42,7 +42,11 @@ import {
   feedbackUpdateSchema,
   isMaintainerToken,
 } from "./feedback";
-import type { FeedbackRecord, FeedbackUpdate } from "./feedback";
+import type {
+  FeedbackRecord,
+  FeedbackStatus,
+  FeedbackUpdate,
+} from "./feedback";
 import type { GatewayConnector } from "./gateway-connector";
 import {
   recordApprovalDecision,
@@ -978,6 +982,38 @@ const feedbackJson = (
     status,
   });
 
+const feedbackQueue = async (
+  stub: RuntimeStub,
+  log: McpRequestLogger,
+  status?: FeedbackStatus
+): Promise<Response> => {
+  const reports = await stub.listFeedbackQueue(status);
+  log.set({
+    feedback: { action: "queue" },
+    mcp: { outcome: "success", tool: FEEDBACK_TOOL },
+  });
+
+  return feedbackJson({ reports });
+};
+
+// The reader never enters the MCP, approval or maintainer handlers.
+const readFeedbackQueue = (
+  request: Request,
+  url: URL,
+  env: GatewayEnv,
+  log: McpRequestLogger
+): Response | Promise<Response> => {
+  if (request.method !== "GET" || url.search) {
+    log.set({ mcp: { outcome: "error", tool: FEEDBACK_TOOL } });
+
+    return request.method === "GET"
+      ? feedbackJson({ error: "unexpected_query" }, 400)
+      : feedbackJson({ error: "method_not_allowed" }, 405, { Allow: "GET" });
+  }
+
+  return feedbackQueue(runtimeStub(env), log);
+};
+
 // A body that is not JSON, or not a valid answer, is the same 400.
 const readFeedbackUpdate = async (
   request: Request
@@ -1040,10 +1076,7 @@ const handleFeedback = async (
       return feedbackJson({ error: "invalid_status" }, 400);
     }
 
-    const reports = await deps.stub.listFeedbackQueue(filter.data.status);
-    log.set({ feedback: { action: "queue" }, mcp: { outcome: "success" } });
-
-    return feedbackJson({ reports });
+    return feedbackQueue(deps.stub, log, filter.data.status);
   }
 
   if (request.method === "GET" && feedbackId) {
@@ -1144,10 +1177,18 @@ export const createWorker = <E extends GatewayEnv>(
       }
 
       const accessDeps = accessKey ? { getKey: accessKey, log } : { log };
-      const access = await verifyAccess(request, env, accessDeps);
+
+      const scope =
+        url.pathname === "/mcp/feedback/queue" ? "feedback-reader" : "gateway";
+
+      const access = await verifyAccess(request, env, accessDeps, scope);
 
       if (!access.ok) {
         return accessDenied(access.reason);
+      }
+
+      if (scope === "feedback-reader") {
+        return readFeedbackQueue(request, url, env, log);
       }
 
       // The caller is built once, from the verified Access result, and is the
