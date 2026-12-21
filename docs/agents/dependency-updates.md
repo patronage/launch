@@ -24,7 +24,6 @@ A procedure an unattended agent can follow once a week to move Launch's npm and 
 | `pg`, `@types/pg` (`apps/payload`) | 8.20.0 | `@payloadcms/db-postgres` pins both exactly. A second `@types/pg` fails the Payload typecheck. | db-postgres moves its pins. Match them. |
 | `@modelcontextprotocol/client`, `@modelcontextprotocol/server` (`packages/mcp-core`) | 2.4.0 | `agents` 0.34.1 pins them exactly (`pnpm peers check`). Bump them only together with `agents`, whose 0.x minors are majors. | An `agents` upgrade in its own PR moves the pins. Match them. |
 | `packageManager` pnpm | 12.21.0 | See Rules. | A PR that also reruns `builds:configure` for each app. |
-| `wordpress/secure-custom-fields` | 6.9.8 | 6.9.9's GitHub release had no `secure-custom-fields.zip` asset (2026-11-12). | The asset URL returns 200. |
 | `evlog` (`packages/logging`, `packages/mcp-core`, `packages/mcp-wordpress`) | 2.39.0 | From 2.40.0 `withEvlog` no longer waits for a chunked HTML body to finish before it emits the wide event, so the MCP approval page's event goes out before the write receipt is set and loses `write` (3 `gateway-worker.test.ts` approval tests fail). | mcp-core records the receipt before the response returns, or evlog defers chunked HTML again. |
 
 ## 1. Set up
@@ -99,7 +98,7 @@ The inline `"type": "package"` repositories are invisible to `composer outdated`
 | Package | Where releases are | Asset URL |
 | --- | --- | --- |
 | `wp-graphql/wp-graphql`, `wp-graphql/wp-graphql-acf`, `wp-graphql/wp-graphql-smart-cache` (headless) | `gh release list -R wp-graphql/wp-graphql -L 40`; tags look like `wp-graphql-acf/v3.2.1` | `https://github.com/wp-graphql/wp-graphql/releases/download/<name>%2Fv<version>/<name>.zip` |
-| `wordpress/secure-custom-fields` (both) | `gh release list -R WordPress/secure-custom-fields` | `https://github.com/WordPress/secure-custom-fields/releases/download/<version>/secure-custom-fields.zip` |
+| `wordpress/secure-custom-fields` (both) | `curl -s -g 'https://api.wordpress.org/plugins/info/1.2/?action=plugin_information&request[slug]=secure-custom-fields'` (`version`, `last_updated`). Not GitHub: its releases stopped attaching the zip after 6.9.8, and fourth-digit security releases such as 6.9.12.1 may have no GitHub release at all | `https://downloads.wordpress.org/plugin/secure-custom-fields.<version>.zip` |
 | `wordpress-plugin/formidable` (both) | `curl -s -g 'https://api.wordpress.org/plugins/info/1.2/?action=plugin_information&request[slug]=formidable'` (`version`, `last_updated`) | `https://downloads.wordpress.org/plugin/formidable.<version>.zip` |
 
 Without `gh`, `curl -s 'https://api.github.com/repos/wp-graphql/wp-graphql/releases?per_page=40'` gives the same tags and `published_at`. For each candidate:

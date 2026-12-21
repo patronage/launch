@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "f61e47ccfd93a679f1de513907a35be1",
+    "content-hash": "52e098f3841ab585e97403bb64a31d90",
     "packages": [
         {
             "name": "composer/installers",
@@ -1107,10 +1107,10 @@
         },
         {
             "name": "wordpress/secure-custom-fields",
-            "version": "6.9.8",
+            "version": "6.9.12.1",
             "dist": {
                 "type": "zip",
-                "url": "https://github.com/WordPress/secure-custom-fields/releases/download/6.9.8/secure-custom-fields.zip"
+                "url": "https://downloads.wordpress.org/plugin/secure-custom-fields.6.9.12.1.zip"
             },
             "require": {
                 "composer/installers": "^2.2"
