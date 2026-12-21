@@ -381,7 +381,24 @@ export const seedFormSections = async (payload: Payload): Promise<void> => {
       });
 
       if (!page) {
-        payload.logger.warn(`No published ${slug} page; skipped its form`);
+        payload.logger.warn(`No ${slug} page; skipped its form`);
+
+        return;
+      }
+
+      // Publishing here would also publish an editor's unfinished changes.
+      const latest = await payload.findByID({
+        collection: "pages",
+        depth: 0,
+        draft: true,
+        id: page.id,
+        overrideAccess: true,
+      });
+
+      if (latest._status !== "published") {
+        payload.logger.warn(
+          `${slug} has unpublished changes; publish or discard them, then rerun to add its form`
+        );
 
         return;
       }
