@@ -395,6 +395,7 @@ describe("provision-logging script", () => {
     );
 
     const wordpressEndpoint = api.items("streams")[1]?.endpoint ?? "";
+
     expect(output).toContain(`WordPress stream endpoint: ${wordpressEndpoint}`);
     expect(output).toContain("Pass --wordpress-site <host>");
     expect(api.tokens.filter((token) => token.includes(": "))).toStrictEqual(
@@ -423,6 +424,7 @@ describe("provision-logging script", () => {
     );
 
     const wordpressEndpoint = api.items("streams")[1]?.endpoint ?? "";
+
     expect(output).toContain(`PATRONAGE_LOGGING_ENDPOINT=${wordpressEndpoint}`);
     expect(output).toContain("PATRONAGE_LOGGING_SITE=cms.demo.example");
     expect(output).toContain("PATRONAGE_LOGGING_SITE=blog.demo.example");
@@ -504,6 +506,7 @@ describe("provision-logging script", () => {
     ]);
 
     const accountJobs = api.jobs.get(ACCOUNT) ?? [];
+
     expect(accountJobs.map((job) => job.name)).toStrictEqual([
       "demo-worker-events-v1",
     ]);

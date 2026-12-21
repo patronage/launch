@@ -25,6 +25,7 @@ A procedure an unattended agent can follow once a week to move Launch's npm and 
 | `@modelcontextprotocol/client`, `@modelcontextprotocol/server` (`packages/mcp-core`) | 2.4.0 | `agents` 0.34.1 pins them exactly (`pnpm peers check`). Bump them only together with `agents`, whose 0.x minors are majors. | An `agents` upgrade in its own PR moves the pins. Match them. |
 | `packageManager` pnpm | 12.21.0 | See Rules. | A PR that also reruns `builds:configure` for each app. |
 | `wordpress/secure-custom-fields` | 6.9.8 | 6.9.9's GitHub release had no `secure-custom-fields.zip` asset (2026-11-12). | The asset URL returns 200. |
+| `evlog` (`packages/logging`, `packages/mcp-core`, `packages/mcp-wordpress`) | 2.39.0 | From 2.40.0 `withEvlog` no longer waits for a chunked HTML body to finish before it emits the wide event, so the MCP approval page's event goes out before the write receipt is set and loses `write` (3 `gateway-worker.test.ts` approval tests fail). | mcp-core records the receipt before the response returns, or evlog defers chunked HTML again. |
 
 ## 1. Set up
 

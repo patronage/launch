@@ -165,6 +165,7 @@ describe(withDataCacheLog, () => {
       {
         fetch: async () => {
           await expect(cache.get("key", fetchRead)).rejects.toThrow("KV GET");
+
           // A write the framework leaves to waitUntil, after the event.
           ctx.waitUntil(
             cache.set("key", fetchValue("a")).catch(() => "dropped")

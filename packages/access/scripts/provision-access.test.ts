@@ -219,6 +219,7 @@ describe("provision-access script", () => {
     const { output } = await runScript(BASE_ARGS);
 
     const [token] = api.tokens;
+
     expect(output).toContain(`ACCESS_CLIENT_ID=${token?.client_id}`);
     expect(output).toContain(
       `ACCESS_CLIENT_SECRET=${token?.client_secret}  # shown once; save it now`

@@ -344,7 +344,9 @@ describe("payload.call and payload.tools", () => {
     );
 
     expect(JSON.stringify(result)).toContain("Old title");
+
     const [request] = fake.seen;
+
     expect({
       accept: request?.headers.get("Accept"),
       clientId: request?.headers.get("CF-Access-Client-Id"),
@@ -467,7 +469,9 @@ describe("Payload draft writes", () => {
       kind: "update_draft",
       status: "changed",
     });
+
     const write = fake.seen.find((entry) => entry.method === "PATCH");
+
     expect(write?.url).toBe(
       "https://payload.example/api/posts/12?draft=true&depth=0"
     );
@@ -959,6 +963,7 @@ describe("Payload Markdown and new drafts", () => {
         ...memoryStore(preflight),
         recordProgress: (executionId, receipt) => {
           expect(executionId).toBe("exec_1");
+
           reported.push(receipt);
 
           return Promise.resolve();

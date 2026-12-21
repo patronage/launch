@@ -612,7 +612,9 @@ describe("Worker fetch", () => {
         method: "describeSite",
       },
     ]);
+
     const serializedEvent = JSON.stringify(events[0]);
+
     expect({
       containsEmail: serializedEvent.includes("user@example.com"),
       containsToken: serializedEvent.includes(token),

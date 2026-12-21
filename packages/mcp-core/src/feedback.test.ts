@@ -69,11 +69,14 @@ describe("feedback queue", () => {
     await updateFeedback(store, second.id, { status: "wont_fix" }, at(4));
 
     const queue = await listFeedbackQueue(store);
+
     expect(queue.map((record) => record.id)).toStrictEqual([
       first.id,
       third.id,
     ]);
+
     const declined = await listFeedbackQueue(store, "wont_fix");
+
     expect(declined.map((record) => record.id)).toStrictEqual([second.id]);
   });
 
@@ -84,6 +87,7 @@ describe("feedback queue", () => {
     const newer = await submitFeedback(store, report, "agent-a", at(3));
 
     const own = await listOwnFeedback(store, "agent-a");
+
     expect(own.map((view) => view.id)).toStrictEqual([newer.id, mine.id]);
     expect(own[0]).not.toHaveProperty("submitterOpaque");
   });
@@ -154,6 +158,7 @@ describe("feedback queue", () => {
         submitFeedback(store, report, "agent-a", at(index))
       )
     );
+
     await expect(
       submitFeedback(store, report, "agent-a", at(99))
     ).rejects.toBeInstanceOf(FeedbackLimitError);
@@ -171,6 +176,7 @@ describe("feedback queue", () => {
         submitFeedback(store, report, `agent-${index + 1}`, at(index + 1))
       )
     );
+
     expect(store.size()).toBe(MAX_FEEDBACK);
 
     await submitFeedback(store, report, "agent-new", at(MAX_FEEDBACK + 1));
@@ -208,7 +214,9 @@ describe("feedback queue", () => {
     );
 
     expect(store.size()).toBe(MAX_FEEDBACK);
+
     const queue = await listFeedbackQueue(store);
+
     expect(queue[0]?.submittedAt).toBe(at(1).toISOString());
     expect(queue.at(-1)?.submittedAt).toBe(at(MAX_FEEDBACK).toISOString());
   });
@@ -241,6 +249,7 @@ describe("feedback queue", () => {
     await updateFeedback(store, old.id, { status: "resolved" }, at(3));
 
     const later = new Date(at(3).getTime() + CLOSED_RETENTION_MS + 1);
+
     await expect(pruneFeedback(store, later)).resolves.toBe(1);
     await expect(readFeedback(store, old.id)).resolves.toBeUndefined();
     await expect(readFeedback(store, open.id)).resolves.toBeDefined();

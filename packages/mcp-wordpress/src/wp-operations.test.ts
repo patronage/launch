@@ -317,6 +317,7 @@ describe("upsert_redirect", () => {
     });
 
     const [first] = parsed.operations;
+
     expect(first).toMatchObject({ code: 301 });
 
     if (!first) {

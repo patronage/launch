@@ -24,6 +24,7 @@ describe(setSecrets, () => {
     await setSecrets(ctx);
 
     const [, upload] = ctx.spawnCalls;
+
     expect(upload?.args).toStrictEqual([
       "exec",
       "cf",
