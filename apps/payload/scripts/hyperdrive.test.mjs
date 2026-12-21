@@ -73,7 +73,7 @@ test("creates the configuration with the managed integration and no cache", () =
   assert.deepEqual(run.calls, [
     "hyperdrive list --per-page",
     "hyperdrive create --name",
-    "hyperdrive update new-id",
+    "hyperdrive edit new-id",
   ]);
   assert.match(run.lines.at(-1), /HYPERDRIVE_ID=new-id/u);
 });
@@ -83,7 +83,7 @@ test("an existing configuration is reused, and a dry run changes nothing", () =>
   configureHyperdrive(existing.ctx);
   assert.deepEqual(existing.calls, [
     "hyperdrive list --per-page",
-    "hyperdrive update old-id",
+    "hyperdrive edit old-id",
   ]);
 
   const dry = context(["--dry-run", "--branch", "staging"]);
