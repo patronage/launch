@@ -11,7 +11,9 @@
  * Images come from packages/demo-content, mounted at /demo-content.
  *
  * Pages that already exist are left alone, so editors' changes survive a
- * rerun. Each install's `reset` script (e.g. `pnpm --filter cms-wordpress-timber
+ * rerun, except that Apply and Get involved get their form section if they
+ * have none (forms.php). WordPress's sample posts are removed on a fresh
+ * install only. Each install's `reset` script (e.g. `pnpm --filter cms-wordpress-timber
  * reset`) starts from scratch.
  */
 
@@ -22,6 +24,7 @@ if (!defined('WP_CLI') || !WP_CLI) {
 require_once ABSPATH . 'wp-admin/includes/image.php';
 require_once ABSPATH . 'wp-admin/includes/file.php';
 require_once ABSPATH . 'wp-admin/includes/media.php';
+require_once __DIR__ . '/forms.php';
 
 const PATRONAGE_SEED_IMAGES = '/demo-content';
 
@@ -117,20 +120,6 @@ function patronage_seed_link(string $title, string $url, bool $new_tab = false):
   return ['title' => $title, 'url' => $url, 'target' => $new_tab ? '_blank' : ''];
 }
 
-/** A Page Builder row. $options override the content model's defaults. */
-function patronage_seed_section(string $layout, array $fields, array $options = []): array {
-  return ['acf_fc_layout' => $layout] + $fields + [
-    'section_options' => $options + [
-      'skin' => 'light',
-      'width' => 'default',
-      'padding_top' => 'md',
-      'padding_bottom' => 'md',
-      'anchor' => '',
-      'hidden' => 0,
-    ],
-  ];
-}
-
 function patronage_seed_sections(int $id, array $sections): void {
   update_field('sections', $sections, $id);
 }
@@ -178,115 +167,11 @@ function patronage_seed_intro(string $heading, string $body): array {
   ]);
 }
 
-/**
- * Creates a Formidable form with its fields unless one has its key. Field
- * keys start with the form's key, which the theme strips back off (see
- * inc/forms.php). Returns the form ID.
- */
-function patronage_seed_form(string $key, string $name, string $submit, string $success, array $fields): int {
-  $existing = FrmForm::get_id_by_key($key);
-  if ($existing) {
-    return (int) $existing;
-  }
-
-  $form = FrmForm::create([
-    'form_key' => $key,
-    'name' => $name,
-    'description' => '',
-    'status' => 'published',
-    'options' => ['submit_value' => $submit, 'success_msg' => $success],
-  ]);
-  foreach ($fields as $order => $field) {
-    $values = FrmFieldsHelper::setup_new_vars($field['type'], $form);
-    $values['field_key'] = "{$key}_{$field['name']}";
-    $values['name'] = $field['label'];
-    $values['required'] = empty($field['required']) ? 0 : 1;
-    $values['field_order'] = $order + 1;
-    $values['options'] = $field['options'] ?? $values['options'];
-    if (isset($field['width'])) {
-      $values['field_options']['classes'] = $field['width'];
-    }
-    FrmField::create($values);
-  }
-  return (int) $form;
+// Only on a fresh install: on a seeded site, these may be pages people use.
+if (!get_page_by_path('home')) {
+  patronage_seed_remove_samples();
 }
-
-/** The Neighborhood Growers forms, as the Payload seed's form-builder forms. */
-function patronage_seed_forms(): array {
-  // Formidable creates its tables on its first admin request; WP-CLI has none.
-  FrmAppController::install();
-
-  $text = fn(string $name, string $label, bool $required = true, string $width = 'frm_full') => [
-    'type' => 'text',
-    'name' => $name,
-    'label' => $label,
-    'required' => $required,
-    'width' => $width,
-  ];
-  $email = fn(string $name, string $label) => [
-    'type' => 'email',
-    'name' => $name,
-    'label' => $label,
-    'required' => true,
-    'width' => 'frm_half',
-  ];
-  $textarea = fn(string $name, string $label, bool $required = false) => [
-    'type' => 'textarea',
-    'name' => $name,
-    'label' => $label,
-    'required' => $required,
-  ];
-  $select = fn(string $name, string $label, array $options, bool $required = true) => [
-    'type' => 'select',
-    'name' => $name,
-    'label' => $label,
-    'options' => $options,
-    'required' => $required,
-    'width' => 'frm_half',
-  ];
-  // One box: Formidable saves its one choice when it is ticked.
-  $checkbox = fn(string $name, string $label) => [
-    'type' => 'checkbox',
-    'name' => $name,
-    'label' => $label,
-    'options' => ['Yes'],
-  ];
-
-  return [
-    'application' => patronage_seed_form(
-      'application',
-      'Garden application',
-      'Send application',
-      'Thanks for applying. A garden mentor will be in touch within two weeks to set up a visit to the lot.',
-      [
-        $text('name', 'Your name', true, 'frm_half'),
-        $email('email', 'Email'),
-        $text('lotAddress', 'Lot address or nearest intersection'),
-        $select('neighborhood', 'Neighborhood', ['Eastside', 'Mill Creek', 'Riverside', 'Downtown', 'Other']),
-        $select('neighbors', 'Neighbors ready to garden', ['1–4', '5–9', '10 or more']),
-        $textarea('about', 'Tell us about the lot and who wants to grow there', true),
-        $checkbox('permission', "We have, or can get, the owner's permission"),
-      ],
-    ),
-    'volunteer' => patronage_seed_form(
-      'volunteer',
-      'Volunteer sign-up',
-      'Sign up',
-      "Thanks for signing up. We'll email you before the next volunteer day.",
-      [
-        $text('name', 'Your name', true, 'frm_half'),
-        $email('email', 'Email'),
-        $select('interest', "I'd like to help with", ['Harvest days', 'Mentoring a new garden', 'Seed library', 'Tool share'], false),
-        $textarea('note', 'Anything we should know?'),
-        $checkbox('newsletter', 'Send me the monthly newsletter'),
-      ],
-    ),
-  ];
-}
-
-patronage_seed_remove_samples();
 $url = fn(string $path): string => home_url($path);
-$forms = patronage_seed_forms();
 
 $home = patronage_seed_page('home', 'Home', [
   patronage_seed_section(
@@ -375,11 +260,6 @@ $get_involved = patronage_seed_page(
   'get-involved',
   'Get involved',
   [
-    patronage_seed_section('form', [
-      'heading' => 'Volunteer with us',
-      'body' => "<p>Tell us how you'd like to help and we'll match you with a garden.</p>",
-      'form_id' => $forms['volunteer'],
-    ]),
     patronage_seed_section(
       'call_to_action',
       [
@@ -507,7 +387,7 @@ patronage_seed_page(
 patronage_seed_page(
   'apply',
   'Apply now',
-  [patronage_seed_section('form', ['heading' => '', 'body' => '', 'form_id' => $forms['application']])],
+  [],
   hero: [
     'variant' => 'simple',
     'eyebrow' => 'Garden applications',
@@ -515,6 +395,9 @@ patronage_seed_page(
     'subhead' => 'Tell us about the lot and the neighbors who want to grow there. We reply within two weeks.',
   ],
 );
+
+// After the pages, so it works the same on a fresh install and an old one.
+patronage_seed_form_sections();
 
 [$about, $about_created] = patronage_seed_post(['post_name' => 'about', 'post_title' => 'About']);
 if ($about_created) {

@@ -5,6 +5,7 @@
   "scripts": {
     "setup": "bin/setup.sh",
     "seed": "bin/seed.sh",
+    "seed:forms": "docker compose run --rm -T cli wp eval-file /seed/seed-forms.php",
     "start": "docker compose up -d --wait wordpress",
     "stop": "docker compose down",
     "reset": "docker compose down --volumes",

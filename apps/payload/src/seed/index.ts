@@ -5,7 +5,14 @@ import images from "@launch/demo-content/images.json" with { type: "json" };
 import type { Payload } from "payload";
 
 import type { ImageFile, PageSlug } from "./content";
-import { heroes, layouts, pageMeta, PAGES, REDIRECTS } from "./content";
+import {
+  formSections,
+  heroes,
+  layouts,
+  pageMeta,
+  PAGES,
+  REDIRECTS,
+} from "./content";
 import type { FormTitle } from "./forms";
 import { formData, FORMS } from "./forms";
 import type { AuthorName, CategorySlug } from "./posts";
@@ -302,6 +309,102 @@ const seedNews = async (
   );
 };
 
+/**
+ * Creates the demo forms, and resets existing ones unless `keepExisting`.
+ * Forms have no slug, so they match by title.
+ */
+const seedForms = async (
+  payload: Payload,
+  { keepExisting = false } = {}
+): Promise<Map<string, number>> => {
+  const formIds = new Map(
+    await Promise.all(
+      FORMS.map(async (form) => {
+        const {
+          docs: [existing],
+        } = await payload.find({
+          collection: "forms",
+          limit: 1,
+          overrideAccess: true,
+          where: { title: { equals: form.title } },
+        });
+
+        if (existing && keepExisting) {
+          return [form.title, existing.id] as const;
+        }
+
+        const data = formData(form);
+
+        const doc = existing
+          ? await payload.update({
+              collection: "forms",
+              data,
+              id: existing.id,
+              overrideAccess: true,
+            })
+          : await payload.create({
+              collection: "forms",
+              data,
+              overrideAccess: true,
+            });
+
+        return [form.title, doc.id] as const;
+      })
+    )
+  );
+
+  payload.logger.info(`Seeded ${formIds.size} forms`);
+
+  return formIds;
+};
+
+/**
+ * Creates the demo forms and adds each page's form section where the page has
+ * none, leaving the rest of its layout alone: `pnpm seed:forms`. For a site
+ * seeded before the forms existed, where a full seed would reset every page.
+ */
+export const seedFormSections = async (payload: Payload): Promise<void> => {
+  const form = lookup<FormTitle>(
+    await seedForms(payload, { keepExisting: true }),
+    "form"
+  );
+
+  await inSequence(
+    Object.entries(formSections(form)).map(([slug, section]) => async () => {
+      const {
+        docs: [page],
+      } = await payload.find({
+        collection: "pages",
+        limit: 1,
+        overrideAccess: true,
+        where: { slug: { equals: slug } },
+      });
+
+      if (!page) {
+        payload.logger.warn(`No published ${slug} page; skipped its form`);
+
+        return;
+      }
+
+      const layout = page.layout ?? [];
+
+      if (layout.some((block) => block.blockType === "form")) {
+        payload.logger.info(`${slug} already has a form section`);
+
+        return;
+      }
+
+      await payload.update({
+        collection: "pages",
+        data: { _status: "published", layout: [section, ...layout] },
+        id: page.id,
+        overrideAccess: true,
+      });
+      payload.logger.info(`Added a form section to ${slug}`);
+    })
+  );
+};
+
 export const seed = async (payload: Payload): Promise<void> => {
   // SAFETY: images.json is a list of DemoImage entries; JSON imports widen
   // the optional caption away, so TypeScript cannot check it itself.
@@ -333,40 +436,7 @@ export const seed = async (payload: Payload): Promise<void> => {
 
   const pageId = lookup<PageSlug>(pageIds, "page");
 
-  // Forms have no slug, so they match by title.
-  const formIds = new Map(
-    await Promise.all(
-      FORMS.map(async (form) => {
-        const {
-          docs: [existing],
-        } = await payload.find({
-          collection: "forms",
-          limit: 1,
-          overrideAccess: true,
-          where: { title: { equals: form.title } },
-        });
-
-        const data = formData(form);
-
-        const doc = existing
-          ? await payload.update({
-              collection: "forms",
-              data,
-              id: existing.id,
-              overrideAccess: true,
-            })
-          : await payload.create({
-              collection: "forms",
-              data,
-              overrideAccess: true,
-            });
-
-        return [form.title, doc.id] as const;
-      })
-    )
-  );
-
-  payload.logger.info(`Seeded ${formIds.size} forms`);
+  const formIds = await seedForms(payload);
 
   const refs = {
     form: lookup<FormTitle>(formIds, "form"),
