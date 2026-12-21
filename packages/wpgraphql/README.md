@@ -47,6 +47,6 @@ const tags = [
 const life = cacheLifeFor(tags); // { expire, revalidate }
 ```
 
-Under the App Router, wrap the read in `"use cache"`, pass the tags to `cacheTag` and then `life` to `cacheLife`, once and after the response: the shortest `cacheLife` call in a scope wins, so don't set a default before the fetch. `cacheLifeFor` needs a cache that takes a hard expiry apart from the refresh time, and takes both after the read. `unstable_cache` under the Pages Router takes only `revalidate` and tags fixed before the read, so wrap the read in it with `revalidate: 3600` and the tags you know up front, and leave `cacheLifeFor` out. Run vinext's cache on KV (`kvDataAdapter`) so a revalidation reaches every isolate.
+Under the App Router, wrap the read in `"use cache: remote"` (vinext is moving plain `"use cache"` to each isolate's memory), pass the tags to `cacheTag` and then `life` to `cacheLife`, once and after the response: the shortest `cacheLife` call in a scope wins, so don't set a default before the fetch. `cacheLifeFor` needs a cache that takes a hard expiry apart from the refresh time, and takes both after the read. `unstable_cache` under the Pages Router takes only `revalidate` and tags fixed before the read, so wrap the read in it with `revalidate: 3600` and the tags you know up front, and leave `cacheLifeFor` out. Run vinext's cache on KV (`kvDataAdapter`) so a revalidation reaches every isolate.
 
 Needs `nodejs_compat` on Workers, for the request timing's `AsyncLocalStorage`.
