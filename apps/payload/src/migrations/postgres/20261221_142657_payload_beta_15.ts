@@ -1,4 +1,4 @@
-import type { MigrateDownArgs, MigrateUpArgs } from '@payloadcms/db-postgres'
+import { type MigrateDownArgs, type MigrateUpArgs, sql } from '@payloadcms/db-postgres'
 import { migrateSQLRowIDs } from '@payloadcms/db-postgres/migration-utils'
 
 // Payload's row-ID conversion (4.0.0-beta.15): array and block rows get a
@@ -969,12 +969,20 @@ const plan: Parameters<typeof migrateSQLRowIDs>[0]["plan"] = {
 export async function up({ db, payload }: MigrateUpArgs): Promise<void> {
   const schema = payload.db.schemaName ?? ""
 
+  // The conversion reads the columns before it rebuilds, so two Workers
+  // booting at once (prodMigrations) could both convert. Payload runs each
+  // migration in a transaction: hold a transaction lock until it ends, and a
+  // second run waits, then finds _uuid and converts nothing.
+  await db.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`payload_beta_15_row_ids:${schema}`}))`)
+
   await migrateSQLRowIDs({
     db,
     plan: { ...plan, tables: plan.tables.map((table) => ({ ...table, schema })) },
   })
 }
 
-// One way: the old text ids live on in _uuid, but Payload ships no reverse
-// conversion.
-export async function down(_args: MigrateDownArgs): Promise<void> {}
+// One way: Payload ships no reverse conversion, and beta.12 cannot read
+// integer row ids, so refuse rather than report a rollback that did not happen.
+export async function down(_args: MigrateDownArgs): Promise<void> {
+  throw new Error('payload_beta_15 converts row IDs one way and cannot be rolled back. Restore a backup instead.')
+}

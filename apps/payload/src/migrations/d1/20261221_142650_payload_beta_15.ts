@@ -1,10 +1,36 @@
-import type { MigrateDownArgs, MigrateUpArgs } from '@payloadcms/db-d1-sqlite'
+import { type MigrateDownArgs, type MigrateUpArgs, sql } from '@payloadcms/db-d1-sqlite'
 import { migrateSQLRowIDs } from '@payloadcms/db-d1-sqlite/migration-utils'
 
 // Payload's row-ID conversion (4.0.0-beta.15): array and block rows get an
 // integer id, and their old text id moves to _uuid. Written by
 // `payload migrate:create --file @payloadcms/db-d1-sqlite/row-ids`.
+//
+// The conversion checks for _uuid before its atomic batch, so two Workers
+// booting at once (prodMigrations) could both convert, and the second would
+// copy the new integer ids over _uuid. A one-row lock table lets only one run:
+// a second one fails, and the next boot finds the migration done.
+const LOCK = 'payload_beta_15_row_ids_lock'
+
 export async function up({ db }: MigrateUpArgs): Promise<void> {
+  await db.run(sql`CREATE TABLE IF NOT EXISTS ${sql.identifier(LOCK)} (id integer PRIMARY KEY)`)
+
+  try {
+    await db.run(sql`INSERT INTO ${sql.identifier(LOCK)} (id) VALUES (1)`)
+  } catch (error) {
+    throw new Error(
+      `Another process is converting row IDs. If none is, drop the ${LOCK} table and migrate again.`,
+      { cause: error },
+    )
+  }
+
+  try {
+    await convert(db)
+  } finally {
+    await db.run(sql`DROP TABLE IF EXISTS ${sql.identifier(LOCK)}`)
+  }
+}
+
+const convert = async (db: MigrateUpArgs['db']): Promise<void> => {
   await migrateSQLRowIDs({ db, plan: {
     "createStatements": [
       "CREATE TABLE `__payload_rows_1` (\n\t`_order` integer NOT NULL,\n\t`_parent_id` integer NOT NULL,\n\t`id` integer PRIMARY KEY NOT NULL,\n\t`created_at` text,\n\t`expires_at` text NOT NULL,\n\t`refresh_count` numeric,\n\t`refreshed_at` text,\n\t`label` text,\n\t`type` text,\n\t`metadata` text,\n\t`_uuid` text NOT NULL,\n\tFOREIGN KEY (`_parent_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE cascade\n);\n",
@@ -862,6 +888,8 @@ export async function up({ db }: MigrateUpArgs): Promise<void> {
   } })
 }
 
-// One way: the old text ids live on in _uuid, but Payload ships no reverse
-// conversion.
-export async function down(_args: MigrateDownArgs): Promise<void> {}
+// One way: Payload ships no reverse conversion, and beta.12 cannot read
+// integer row ids, so refuse rather than report a rollback that did not happen.
+export async function down(_args: MigrateDownArgs): Promise<void> {
+  throw new Error('payload_beta_15 converts row IDs one way and cannot be rolled back. Restore a backup instead.')
+}
