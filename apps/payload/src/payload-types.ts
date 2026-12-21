@@ -155,18 +155,18 @@ export type LexicalNodes_FF751C9B =
   | SerializedHeadingNode<LexicalNodes_FF751C9B, 'h2' | 'h3'>;
 /**
  * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "LexicalNodes_16C756CF".
+ * via the `definition` "LexicalNodes_A85D305E".
  */
-export type LexicalNodes_16C756CF =
+export type LexicalNodes_A85D305E =
   | SerializedTextNode
   | SerializedTabNode
   | SerializedLineBreakNode
-  | SerializedParagraphNode<LexicalNodes_16C756CF>
+  | SerializedParagraphNode<LexicalNodes_A85D305E>
   | SerializedBlockNode<RichTextImage | RichTextPullquote | RichTextEmbed>
   | SerializedInlineBlockNode<RichTextButton>
   | SerializedHorizontalRuleNode
   | SerializedUploadNode<'media'>
-  | SerializedQuoteNode<LexicalNodes_16C756CF>
+  | SerializedQuoteNode<LexicalNodes_A85D305E>
   | SerializedRelationshipNode<
       | 'users'
       | 'pages'
@@ -179,11 +179,11 @@ export type LexicalNodes_16C756CF =
       | 'payload-preferences'
       | 'payload-migrations'
     >
-  | SerializedAutoLinkNode<LexicalNodes_16C756CF, LexicalLinkFields>
-  | SerializedLinkNode<LexicalNodes_16C756CF, LexicalLinkFields>
-  | SerializedListNode<LexicalNodes_16C756CF>
-  | SerializedListItemNode<LexicalNodes_16C756CF>
-  | SerializedHeadingNode<LexicalNodes_16C756CF>;
+  | SerializedAutoLinkNode<LexicalNodes_A85D305E, LexicalLinkFields>
+  | SerializedLinkNode<LexicalNodes_A85D305E, LexicalLinkFields>
+  | SerializedListNode<LexicalNodes_A85D305E>
+  | SerializedListItemNode<LexicalNodes_A85D305E>
+  | SerializedHeadingNode<LexicalNodes_A85D305E>;
 /**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "LexicalNodes_34AB5352".
@@ -328,15 +328,9 @@ export interface User {
         refreshedAt?: string | null;
         label?: string | null;
         type?: string | null;
-        metadata?:
-          | {
-              [k: string]: unknown;
-            }
-          | unknown[]
-          | string
-          | number
-          | boolean
-          | null;
+        metadata?: {
+          [k: string]: unknown;
+        } | null;
       }[]
     | null;
   password?: string | null;
@@ -351,7 +345,7 @@ export interface Page {
   title: string;
   slug: string;
   hero?: PageHero;
-  content?: LexicalRichText<LexicalNodes_16C756CF> | null;
+  content?: LexicalRichText<LexicalNodes_A85D305E> | null;
   /**
    * Page sections, rendered in order.
    */
@@ -654,7 +648,7 @@ export interface Form {
         replyTo?: string | null;
         emailFrom?: string | null;
         subject: string;
-        message?: LexicalRichText<LexicalNodes_16C756CF> | null;
+        message?: LexicalRichText<LexicalNodes_A85D305E> | null;
         id?: string | null;
       }[]
     | null;
@@ -701,7 +695,7 @@ export interface Email {
  * via the `definition` "Message".
  */
 export interface Message {
-  message?: LexicalRichText<LexicalNodes_16C756CF> | null;
+  message?: LexicalRichText<LexicalNodes_A85D305E> | null;
   id?: string | null;
   blockName?: string | null;
   blockType: 'message';
@@ -802,7 +796,7 @@ export interface Post {
    */
   excerpt?: string | null;
   hero?: (number | null) | Media;
-  content?: LexicalRichText<LexicalNodes_16C756CF> | null;
+  content?: LexicalRichText<LexicalNodes_A85D305E> | null;
   publishedAt: string;
   authors?: (number | Author)[] | null;
   categories?: (number | Category)[] | null;
