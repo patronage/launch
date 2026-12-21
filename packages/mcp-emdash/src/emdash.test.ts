@@ -234,6 +234,7 @@ describe("emdash.get", () => {
     });
 
     const [request] = seen;
+
     expect(request?.url).toBe(
       "https://emdash.internal/_emdash/api/content/pages?limit=1"
     );

@@ -137,7 +137,7 @@ export const configureHyperdrive = (ctx) => {
     "exec",
     "cf",
     "hyperdrive",
-    "update",
+    "edit",
     id ?? "<id>",
     "--caching-disabled",
   ];

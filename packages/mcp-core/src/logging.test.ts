@@ -308,6 +308,7 @@ describe(boundedPath, () => {
 describe(opaqueSubject, () => {
   it("returns a stable hex prefix, not the input", async () => {
     const value = await opaqueSubject("access-subject-placeholder");
+
     expect(value).toMatch(/^[a-f0-9]{16}$/u);
     expect(value).not.toContain("access-subject");
     await expect(opaqueSubject("access-subject-placeholder")).resolves.toBe(
@@ -333,6 +334,7 @@ describe("code-mode wide-event fields", () => {
       status: "paused",
       summary: "Paused for approval: Fix the headline (1 operation).",
     });
+
     expect(log.getContext().run).toStrictEqual({
       executionId: "exec_1",
       pausedOn: "wp.apply",
@@ -352,6 +354,7 @@ describe("code-mode wide-event fields", () => {
       result: null,
       status: "complete",
     });
+
     expect(log.getContext().run).toStrictEqual({
       executionId: "exec_1",
       status: "complete",
@@ -368,6 +371,7 @@ describe("code-mode wide-event fields", () => {
       executionId: "exec_1",
       status: "error",
     });
+
     expect(log.getContext().mcp).toMatchObject({
       outcome: "error",
       tool: "execute",
@@ -383,6 +387,7 @@ describe("code-mode wide-event fields", () => {
       result: null,
       status: "complete",
     });
+
     expect(log.getContext().mcp?.outcome).toBe("success");
   });
 
@@ -393,6 +398,7 @@ describe("code-mode wide-event fields", () => {
       error: "Runtime unavailable",
       status: "error",
     });
+
     expect(log.getContext().run).toStrictEqual({
       status: "error",
       toolCalls: 0,
@@ -410,6 +416,7 @@ describe("code-mode wide-event fields", () => {
       result: null,
       status: "complete",
     });
+
     expect(log.getContext().mcp?.connector).toBe("wp");
   });
 
@@ -424,6 +431,7 @@ describe("code-mode wide-event fields", () => {
       error: "boom",
       status: "error",
     });
+
     expect(log.getContext().mcp?.connector).toBe("logs,wp");
   });
 
@@ -443,6 +451,7 @@ describe("code-mode wide-event fields", () => {
       status: "paused",
       summary: "Paused",
     });
+
     expect(log.getContext().mcp?.connector).toBe("payload");
   });
 
@@ -467,6 +476,7 @@ describe("code-mode wide-event fields", () => {
       result: null,
       status: "complete",
     });
+
     expect(log.getContext().mcp?.connector).toBe("emdash,wp");
   });
 
@@ -477,6 +487,7 @@ describe("code-mode wide-event fields", () => {
       error: "Runtime unavailable",
       status: "error",
     });
+
     expect(log.getContext().mcp?.connector).toBeUndefined();
   });
 
@@ -529,6 +540,7 @@ describe("code-mode wide-event fields", () => {
       requesterOpaque: "requester0000000",
       status: "partial",
     });
+
     expect(log.getContext().write).toMatchObject({
       action: "wp.apply",
       changed: 1,

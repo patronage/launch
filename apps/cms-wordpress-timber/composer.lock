@@ -4,20 +4,20 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "b7a3f100150a881b36a4a398d3e2be92",
+    "content-hash": "f61e47ccfd93a679f1de513907a35be1",
     "packages": [
         {
             "name": "composer/installers",
-            "version": "v2.3.0",
+            "version": "v2.4.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/composer/installers.git",
-                "reference": "12fb2dfe5e16183de69e784a7b84046c43d97e8e"
+                "reference": "d4ed731e9e1a7c13de31273d536a718f3dffcb16"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/composer/installers/zipball/12fb2dfe5e16183de69e784a7b84046c43d97e8e",
-                "reference": "12fb2dfe5e16183de69e784a7b84046c43d97e8e",
+                "url": "https://api.github.com/repos/composer/installers/zipball/d4ed731e9e1a7c13de31273d536a718f3dffcb16",
+                "reference": "d4ed731e9e1a7c13de31273d536a718f3dffcb16",
                 "shasum": ""
             },
             "require": {
@@ -25,12 +25,12 @@
                 "php": "^7.2 || ^8.0"
             },
             "require-dev": {
-                "composer/composer": "^1.10.27 || ^2.7",
-                "composer/semver": "^1.7.2 || ^3.4.0",
-                "phpstan/phpstan": "^1.11",
-                "phpstan/phpstan-phpunit": "^1",
-                "symfony/phpunit-bridge": "^7.1.1",
-                "symfony/process": "^5 || ^6 || ^7"
+                "composer/composer": "^1.10.27 || ^2.7.8",
+                "composer/semver": "^1.7.2 || ^3.4.2",
+                "phpstan/phpstan": "^1.11.11",
+                "phpstan/phpstan-phpunit": "^1.4",
+                "phpunit/phpunit": "^8.5.39 || ^9.6.20",
+                "symfony/process": "^5 || ^6 || ^7.1.3"
             },
             "type": "composer-plugin",
             "extra": {
@@ -57,7 +57,6 @@
                 }
             ],
             "description": "A multi-framework Composer library installer",
-            "homepage": "https://composer.github.io/installers/",
             "keywords": [
                 "Dolibarr",
                 "Eliasis",
@@ -134,7 +133,7 @@
             ],
             "support": {
                 "issues": "https://github.com/composer/installers/issues",
-                "source": "https://github.com/composer/installers/tree/v2.3.0"
+                "source": "https://github.com/composer/installers/tree/v2.4.0"
             },
             "funding": [
                 {
@@ -144,27 +143,23 @@
                 {
                     "url": "https://github.com/composer",
                     "type": "github"
-                },
-                {
-                    "url": "https://tidelift.com/funding/github/packagist/composer/composer",
-                    "type": "tidelift"
                 }
             ],
-            "time": "2024-06-24T20:46:46+00:00",
-            "published-time": "2024-06-24T21:01:36+00:00"
+            "time": "2026-12-14T08:57:49+00:00",
+            "published-time": "2026-12-14T08:58:49+00:00"
         },
         {
             "name": "johnbillion/args",
-            "version": "2.6.0",
+            "version": "2.7.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/johnbillion/args.git",
-                "reference": "e75cff09889796dc16f884594c9398348f57147b"
+                "reference": "2925e8492cc61e29aef2e5075d644f412df1e798"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/johnbillion/args/zipball/e75cff09889796dc16f884594c9398348f57147b",
-                "reference": "e75cff09889796dc16f884594c9398348f57147b",
+                "url": "https://api.github.com/repos/johnbillion/args/zipball/2925e8492cc61e29aef2e5075d644f412df1e798",
+                "reference": "2925e8492cc61e29aef2e5075d644f412df1e798",
                 "shasum": ""
             },
             "require": {
@@ -180,7 +175,7 @@
                 "phpstan/phpstan-strict-rules": "2.0.8",
                 "phpunit/phpunit": "^9.0",
                 "roots/wordpress-core-installer": "1.100.0",
-                "roots/wordpress-full": "~7.1.0",
+                "roots/wordpress-full": "~7.2.0",
                 "szepeviktor/phpstan-wordpress": "2.0.3"
             },
             "type": "library",
@@ -512,7 +507,7 @@
             "description": "I don't want to get into an argument about this.",
             "support": {
                 "issues": "https://github.com/johnbillion/args/issues",
-                "source": "https://github.com/johnbillion/args/tree/2.6.0"
+                "source": "https://github.com/johnbillion/args/tree/2.7.0"
             },
             "funding": [
                 {
@@ -520,8 +515,8 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-08-24T01:01:56+00:00",
-            "published-time": "2026-08-24T01:02:44+00:00"
+            "time": "2026-12-08T16:03:44+00:00",
+            "published-time": "2026-12-08T16:05:36+00:00"
         },
         {
             "name": "johnbillion/extended-cpts",
@@ -746,16 +741,16 @@
         },
         {
             "name": "symfony/polyfill-mbstring",
-            "version": "v1.43.3",
+            "version": "v1.44.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/polyfill-mbstring.git",
-                "reference": "122889ed24dc000165bcbfd77ec412f15cbdfc6a"
+                "reference": "405fab322b57b5de45db8af1b1ef00d2190c8637"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symfony/polyfill-mbstring/zipball/122889ed24dc000165bcbfd77ec412f15cbdfc6a",
-                "reference": "122889ed24dc000165bcbfd77ec412f15cbdfc6a",
+                "url": "https://api.github.com/repos/symfony/polyfill-mbstring/zipball/405fab322b57b5de45db8af1b1ef00d2190c8637",
+                "reference": "405fab322b57b5de45db8af1b1ef00d2190c8637",
                 "shasum": ""
             },
             "require": {
@@ -807,7 +802,7 @@
                 "shim"
             ],
             "support": {
-                "source": "https://github.com/symfony/polyfill-mbstring/tree/v1.43.3"
+                "source": "https://github.com/symfony/polyfill-mbstring/tree/v1.44.1"
             },
             "funding": [
                 {
@@ -827,24 +822,25 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-10-28T09:35:49+00:00",
-            "published-time": "2026-10-28T10:07:45+00:00"
+            "time": "2026-12-05T12:29:41+00:00",
+            "published-time": "2026-12-05T15:40:28+00:00"
         },
         {
             "name": "timber/timber",
-            "version": "v2.5.2",
+            "version": "v2.6.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/timber/timber.git",
-                "reference": "f179f2ccd3c7e645906a8a33f4b74a3e496c34ff"
+                "reference": "85025a74e0249190f93750a8c1e88f9c41cd95f1"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/timber/timber/zipball/f179f2ccd3c7e645906a8a33f4b74a3e496c34ff",
-                "reference": "f179f2ccd3c7e645906a8a33f4b74a3e496c34ff",
+                "url": "https://api.github.com/repos/timber/timber/zipball/85025a74e0249190f93750a8c1e88f9c41cd95f1",
+                "reference": "85025a74e0249190f93750a8c1e88f9c41cd95f1",
                 "shasum": ""
             },
             "require": {
+                "ext-xmlreader": "*",
                 "php": "^8.2",
                 "twig/twig": "^3.27"
             },
@@ -898,23 +894,27 @@
             "authors": [
                 {
                     "name": "Erik van der Bas",
-                    "email": "erik@basedonline.nl",
-                    "homepage": "https://basedonline.nl"
+                    "email": "erik@studiolemon.nl",
+                    "homepage": "https://studiolemon.nl",
+                    "role": "Maintainer"
                 },
                 {
                     "name": "Lukas Gächter",
                     "email": "lukas.gaechter@mind.ch",
-                    "homepage": "https://www.mind.ch"
+                    "homepage": "https://www.mind.ch",
+                    "role": "Maintainer"
                 },
                 {
                     "name": "Nicolas Lemoine",
                     "email": "nico@n5s.dev",
-                    "homepage": "https://n5s.dev"
+                    "homepage": "https://n5s.dev",
+                    "role": "Maintainer"
                 },
                 {
                     "name": "Jared Novack",
                     "email": "jared@upstatement.com",
-                    "homepage": "https://upstatement.com"
+                    "homepage": "https://upstatement.com",
+                    "role": "Original creator"
                 },
                 {
                     "name": "Timber Community",
@@ -945,21 +945,21 @@
                     "type": "open_collective"
                 }
             ],
-            "time": "2026-11-25T08:01:04+00:00",
-            "published-time": "2026-11-25T08:04:20+00:00"
+            "time": "2026-12-11T15:31:51+00:00",
+            "published-time": "2026-12-11T15:46:57+00:00"
         },
         {
             "name": "twig/twig",
-            "version": "v3.31.1",
+            "version": "v3.32.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/twigphp/Twig.git",
-                "reference": "6f6ec372231b53d1d564567a78beb8844cafa132"
+                "reference": "8e37d923b298a6a82023b741ec49db46bf443689"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/twigphp/Twig/zipball/6f6ec372231b53d1d564567a78beb8844cafa132",
-                "reference": "6f6ec372231b53d1d564567a78beb8844cafa132",
+                "url": "https://api.github.com/repos/twigphp/Twig/zipball/8e37d923b298a6a82023b741ec49db46bf443689",
+                "reference": "8e37d923b298a6a82023b741ec49db46bf443689",
                 "shasum": ""
             },
             "require": {
@@ -1014,7 +1014,7 @@
             ],
             "support": {
                 "issues": "https://github.com/twigphp/Twig/issues",
-                "source": "https://github.com/twigphp/Twig/tree/v3.31.1"
+                "source": "https://github.com/twigphp/Twig/tree/v3.32.1"
             },
             "funding": [
                 {
@@ -1026,8 +1026,8 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-24T12:48:40+00:00",
-            "published-time": "2026-11-24T12:48:53+00:00"
+            "time": "2026-12-21T07:59:46+00:00",
+            "published-time": "2026-12-21T08:00:16+00:00"
         },
         {
             "name": "vinkla/extended-acf",
@@ -1095,10 +1095,10 @@
         },
         {
             "name": "wordpress-plugin/formidable",
-            "version": "7.1.1",
+            "version": "7.2",
             "dist": {
                 "type": "zip",
-                "url": "https://downloads.wordpress.org/plugin/formidable.7.1.1.zip"
+                "url": "https://downloads.wordpress.org/plugin/formidable.7.2.zip"
             },
             "require": {
                 "composer/installers": "^2.2"

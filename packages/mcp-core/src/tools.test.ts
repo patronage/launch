@@ -1587,6 +1587,7 @@ describe("agent feedback tools", () => {
     await callTool(toolServer(stub, log), "submit_feedback", report);
 
     const event = log.getContext();
+
     expect(event.feedback).toMatchObject({
       action: "submit",
       category: "confusing_error",

@@ -264,16 +264,19 @@ describe("upsert_redirect", () => {
     stubRedirection([rule({ regex: true, url: "/old-page" })]);
     const regexPreview = await preflight();
     const [created] = regexPreview.operations;
+
     expect(created?.fields[0]).toMatchObject({ before: "" });
 
     vi.unstubAllGlobals();
     stubRedirection([rule({ id: 1 }), rule({ id: 2 })]);
+
     await expect(preflight()).rejects.toMatchObject({
       code: "ambiguous_redirect",
     });
 
     vi.unstubAllGlobals();
     stubRedirection([rule({ enabled: false })]);
+
     await expect(preflight()).rejects.toMatchObject({
       code: "redirect_disabled",
     });

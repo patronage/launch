@@ -155,10 +155,12 @@ describe("wp connector tools", () => {
         path: "/wp-json/wp/v2/pages",
         query: { context: "edit", per_page: 5 },
       });
+
       await expect(
         wp.get.execute({ path: "/wp-admin/admin-ajax.php" })
       ).rejects.toThrow(/wp-json/u);
     });
+
     expect(urls[0]).toBe(
       "https://wordpress.example/wp-json/wp/v2/pages?context=edit&per_page=5"
     );
@@ -311,7 +313,9 @@ describe("wp connector tools", () => {
 
   it("marks wp.apply as requiring approval and validates its operations", async () => {
     const { scope, wp } = tools();
+
     expect(wp.apply.requiresApproval).toBeTruthy();
+
     await scope.run({ subjectOpaque: "aaaa", token: "t" }, async () => {
       await expect(
         wp.apply.execute(

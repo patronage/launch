@@ -490,6 +490,7 @@ describe(renderProblemPage, () => {
 describe(renderReceiptPage, () => {
   it("names the batch status and both subjects", () => {
     const html = renderReceiptPage(receipt);
+
     expect(html).toContain("partial");
     expect(html).toContain("requester0000000");
     expect(html).toContain("approver00000000");
@@ -497,6 +498,7 @@ describe(renderReceiptPage, () => {
 
   it("lists every operation with its paths and its error", () => {
     const html = renderReceiptPage(receipt);
+
     expect(html).toContain("pages/42");
     expect(html).toContain("Stored by the CMS");
     expect(html).toContain("readback_mismatch");

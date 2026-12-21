@@ -7,7 +7,7 @@ A procedure an unattended agent can follow once a week to move Launch's npm and 
 - **Minor and patch only.** No major versions. For 0.x packages a minor (0.21 to 0.33) is a major. List the majors `pnpm deps:major` shows in the PR body instead.
 - **Release age.** Take only versions published at least `minimumReleaseAge` minutes ago (180 now, set in `pnpm-workspace.yaml`; it will move to 4320). taze and pnpm read it for npm. Composer has no such setting, so check publish times by hand for the inline packages below.
 - **Exact pins.** Versions stay exact (`savePrefix: ""`). Shared dependencies stay `"catalog:"` in each `package.json`; their versions live in the `catalog` in `pnpm-workspace.yaml`.
-- **vinext stays on 1.4.x.**
+- **vinext stays on 1.4.x.** After a vinext bump, check that every `"use cache"` read that should be shared across isolates says `"use cache: remote"` (`grep -rn '"use cache' apps --include=*.ts --include=*.tsx`). vinext's docs move plain `"use cache"` to each isolate's memory, as Next.js does (1.4.9 still writes it to KV); `cachedQuery` in `apps/web-wordpress/lib/wordpress/client.ts` must stay in KV.
 - **`@types/node` stays on the Node major in `.nvmrc`** (24). taze excludes it (`taze.config.js`), so check by hand: `npm view @types/node versions --json` and take the newest `24.x` past the age window, in the catalog.
 - **pnpm stays where it is.** Don't take a `packageManager` bump (root and `.deepsec/package.json`). Workers Builds reads `PNPM_VERSION` from it only when `builds:configure` runs, which this procedure never does. Revert it after `deps:update` and keep `.deepsec/Dockerfile`'s `corepack prepare pnpm@…` matching.
 - **No WordPress plugin release.** Never change a `Version:` header or any `wordpress-shared/*/composer.json`. `pnpm wp:release --check` (inside `pnpm test`) proves it. `wordpress-shared/*/package.json` isn't in the plugin zips, so it may change.
@@ -25,6 +25,7 @@ A procedure an unattended agent can follow once a week to move Launch's npm and 
 | `@modelcontextprotocol/client`, `@modelcontextprotocol/server` (`packages/mcp-core`) | 2.4.0 | `agents` 0.34.1 pins them exactly (`pnpm peers check`). Bump them only together with `agents`, whose 0.x minors are majors. | An `agents` upgrade in its own PR moves the pins. Match them. |
 | `packageManager` pnpm | 12.21.0 | See Rules. | A PR that also reruns `builds:configure` for each app. |
 | `wordpress/secure-custom-fields` | 6.9.8 | 6.9.9's GitHub release had no `secure-custom-fields.zip` asset (2026-11-12). | The asset URL returns 200. |
+| `evlog` (`packages/logging`, `packages/mcp-core`, `packages/mcp-wordpress`) | 2.39.0 | From 2.40.0 `withEvlog` no longer waits for a chunked HTML body to finish before it emits the wide event, so the MCP approval page's event goes out before the write receipt is set and loses `write` (3 `gateway-worker.test.ts` approval tests fail). | mcp-core records the receipt before the response returns, or evlog defers chunked HTML again. |
 
 ## 1. Set up
 

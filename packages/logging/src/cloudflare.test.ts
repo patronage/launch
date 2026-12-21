@@ -127,7 +127,9 @@ describe(ensureLogpushJob, () => {
     });
 
     await expect(ensureLogpushJob(client, spec)).resolves.toBe("created");
+
     const create = calls.at(-1);
+
     expect(create?.method).toBe("POST");
     expect(create?.path).toBe("/accounts/acct/logpush/jobs");
     expect(create?.body).toMatchObject({
@@ -187,6 +189,7 @@ describe(ensureLogpushJob, () => {
       ...spec,
       to: { ...toBucket, credentials: source },
     });
+
     expect(source).not.toHaveBeenCalled();
 
     const empty = fakeApi((call) =>
@@ -199,6 +202,7 @@ describe(ensureLogpushJob, () => {
       ...spec,
       to: { ...toBucket, credentials: source },
     });
+
     expect(source).toHaveBeenCalledOnce();
   });
 
@@ -349,6 +353,7 @@ describe("catalog tokens", () => {
     const { calls, client } = tokenApi();
 
     await createCatalogReadToken(client, "demo reader", "demo-logs");
+
     expect(calls.at(-1)?.body).toMatchObject({
       policies: [
         {
@@ -423,6 +428,7 @@ describe(ensureLogTable, () => {
     });
 
     const posts = calls.filter((call) => call.method === "POST");
+
     expect(posts.map((call) => call.path)).toStrictEqual([
       "/accounts/acct/pipelines/v1/streams",
       "/accounts/acct/pipelines/v1/sinks",
@@ -514,6 +520,7 @@ describe(ensureLogTable, () => {
     );
 
     const [stream, sink] = calls.filter((call) => call.method === "POST");
+
     expect(stream?.body).toMatchObject({
       name: "demo_wordpress_events_v1_stream",
     });
