@@ -6,6 +6,7 @@
   "scripts": {
     "build": "astro build",
     "deploy": "node scripts/deploy.mjs",
+    "builds:configure": "node scripts/workers-builds.mjs",
     "dev": "node scripts/predev.ts && astro dev --port 4321",
     "preview": "astro preview --port 4321",
     "secrets": "node scripts/secrets.mjs",

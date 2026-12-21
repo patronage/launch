@@ -8,6 +8,7 @@
     "build": "pnpm --filter @patronage/mcp-core generate && vite build",
     "preview": "vite preview",
     "deploy": "node scripts/deploy.mjs",
+    "builds:configure": "node scripts/workers-builds.mjs",
     "typecheck": "pnpm --filter @patronage/mcp-core generate && cf workers types && tsc --noEmit"
   },
   "dependencies": {

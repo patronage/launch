@@ -87,6 +87,7 @@ Pages have drafts. EmDash's Preview button opens `/{slug}?_preview=<token>`. The
 pnpm --filter @launch/emdash run deploy             # astro build, then cf deploy --prebuilt
 pnpm --filter @launch/emdash run deploy --dry-run
 pnpm --filter @launch/emdash run secrets            # EMDASH_PREVIEW_SECRET from the environment
+pnpm --filter @launch/emdash run builds:configure   # deploy from main through Workers Builds
 ```
 
 It deploys as the Worker `launch-emdash` (`WORKER_NAME` overrides it), configured in `cloudflare.config.ts` with D1 (`DB`), R2 (`MEDIA`), KV (`SESSION`), the Images binding and a cron trigger every minute for scheduled publishing. Each run waits up to 70 seconds for entries scheduled in that window and publishes each at its time, so a run can stay open for about a minute. Set at build time:
@@ -96,7 +97,7 @@ It deploys as the Worker `launch-emdash` (`WORKER_NAME` overrides it), configure
 - `WORKER_DOMAIN`: the custom domain; without it the Worker is on workers.dev.
 - `EMAIL_FROM`: the sender address for form notifications, magic links and invites. It turns on EmDash's Cloudflare email plugin and an `EMAIL` (`send_email`) binding limited to that address. Its domain must be onboarded for Cloudflare Email Sending. Without it, forms still save submissions but nothing is emailed.
 
-There are no Worker Previews: the D1 database and R2 bucket are shared, so a preview would edit production content. The bundle is about 5 MB gzipped, so it needs the Workers Paid plan.
+There are no Worker Previews: the D1 database and R2 bucket are shared, so a preview would edit production content, and Workers Builds builds `main` only. Set the build-time variables above before `builds:configure`, which copies them onto the Builds configuration (docs site, Workers Builds). The bundle is about 5 MB gzipped, so it needs the Workers Paid plan.
 
 This app uses `@astrojs/cloudflare` 15 (beta), the first version that reads `cloudflare.config.ts` instead of a Wrangler file, and cf 1.0 rc, which reads the Build Output v1 it writes. Every app in the repo is on cf 1.0.0-rc.1 and Build Output v1.
 
