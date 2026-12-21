@@ -143,6 +143,32 @@ function patronage_seed_form_section_list(array $forms): array {
 }
 
 /**
+ * A page's sections as update_field() takes them. Rows are unformatted, so
+ * keyed by field key; ACF saves a row keyed by key or by name.
+ *
+ * ACF keeps which sections an editor disabled or renamed in a record beside
+ * the field, by row number. Outside wp-admin, get_field() leaves disabled
+ * sections out, and saving its result would delete them. So the record is
+ * hidden while the rows load, and its flags go on the rows they belong to.
+ */
+function patronage_seed_stored_sections(int $id): array {
+  $record = get_post_meta($id, '_sections_layout_meta', true) ?: [];
+
+  $hide = fn($value, $object_id, $key) => $key === '_sections_layout_meta' ? [[]] : $value;
+  add_filter('get_post_metadata', $hide, 10, 3);
+  $rows = get_field('sections', $id, false) ?: [];
+  remove_filter('get_post_metadata', $hide, 10);
+
+  foreach ($record['disabled'] ?? [] as $i) {
+    $rows[$i]['acf_fc_layout_disabled'] = 1;
+  }
+  foreach ($record['renamed'] ?? [] as $i => $label) {
+    $rows[$i]['acf_fc_layout_custom_label'] = $label;
+  }
+  return $rows;
+}
+
+/**
  * Creates the forms that are missing, and puts each page's form section first
  * where the page has none. The rest of the page is left alone, so this is safe
  * on a site whose pages were seeded before the forms existed.
@@ -155,18 +181,15 @@ function patronage_seed_form_sections(): void {
       continue;
     }
 
-    // Unformatted rows are keyed by field key; ACF saves a row keyed by key
-    // or by name, so the new section can go in front of them as it is.
-    $rows = get_field('sections', $page->ID, false) ?: [];
-    foreach ($rows as $row) {
-      if (($row['acf_fc_layout'] ?? '') === 'form') {
-        WP_CLI::log("{$path} already has a form section.");
-        continue 2;
-      }
+    $rows = patronage_seed_stored_sections($page->ID);
+    if (in_array('form', array_column($rows, 'acf_fc_layout'), true)) {
+      WP_CLI::log("{$path} already has a form section.");
+      continue;
     }
 
     array_unshift($rows, $section);
-    update_field('sections', $rows, $page->ID);
+    // update_field() unslashes, which would drop the page's own backslashes.
+    update_field('sections', wp_slash($rows), $page->ID);
     // A save, so the front end revalidates the page
     // (patronage-headless-revalidate listens for status transitions).
     wp_update_post(['ID' => $page->ID]);
