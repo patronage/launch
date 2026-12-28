@@ -28,7 +28,7 @@ How the pieces fit together is in [Architecture](https://launch.patronage.com/ar
 
 ## Getting started
 
-You need Node 24.22.1 or later, pnpm 12, Git, Bash, and PHP 8.1 or later with OpenSSL on the command line. Docker is needed only to run the WordPress references. The full list and how to run each reference are in [Getting started](https://launch.patronage.com/getting-started).
+You need Node 24.22.3 or later (or 26.13.1 or later), pnpm 12, Git, Bash, and PHP 8.2 or later with OpenSSL on the command line. Docker is needed only to run the WordPress references. The full list and how to run each reference are in [Getting started](https://launch.patronage.com/getting-started).
 
 ```bash
 pnpm install
