@@ -1,3 +1,7 @@
+export { withCacheReady } from "./cache-ready.ts";
+
+export type { CacheReadyOptions, HandlerResult } from "./cache-ready.ts";
+
 export { mayBeSignedIn } from "./credentials.ts";
 
 export type { CredentialOptions } from "./credentials.ts";
