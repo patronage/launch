@@ -110,13 +110,13 @@ const KNOWN_LAYOUTS = new Set<string>([
 type HeroField = "body" | "image" | "subhead";
 
 /** The optional fields each hero variant draws, as the admin shows them. */
-const HERO_FIELDS = {
+const HERO_FIELDS: Record<HeroVariant, HeroField[]> = {
   freeform: ["body"],
   home: ["subhead", "image"],
   media: ["subhead", "image"],
   simple: ["subhead"],
   split: ["subhead", "image"],
-} satisfies Record<HeroVariant, HeroField[]>;
+};
 
 const toFieldType = (type: string): FormField<ReactNode>["type"] | undefined =>
   FORM_FIELD_TYPES.find((known) => known === type);
@@ -354,8 +354,7 @@ export const createWordPressAdapter = (options: WordPressAdapterOptions) => {
     }
 
     // Each variant draws only its own fields; the rest may linger from another.
-    const draws = (field: HeroField) =>
-      HERO_FIELDS[variant].some((drawn) => drawn === field);
+    const draws = (field: HeroField) => HERO_FIELDS[variant].includes(field);
 
     return compact({
       align: oneOf(["start", "center"] as const, value.align, "start"),

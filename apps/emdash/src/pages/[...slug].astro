@@ -9,8 +9,8 @@ import { getEmDashEntry } from "emdash";
 
 import FormSection from "../components/form-section.astro";
 import { PageView } from "../components/page-view";
-import { toRuns } from "../lib/runs";
 import Site from "../layouts/site.astro";
+import { toRuns } from "../lib/runs";
 
 const segments = Astro.params.slug?.split("/") ?? [];
 const slug = segments.length === 0 ? "home" : segments[0];
@@ -53,17 +53,15 @@ const { seo } = data;
       Preview: you are seeing unpublished changes.
     </p>
   ) : null}
-  {
-    toRuns(data).map((run) =>
-      run.kind === "form" ? (
-        <FormSection section={{ ...run.section, form: run.section.form ?? "" }} />
-      ) : (
-        <PageView
-          slug={slug}
-          data={run.data}
-          firstHeadingIsTitle={run.first ? undefined : false}
-        />
-      )
+  {toRuns(data).map((run) =>
+    run.kind === "form" ? (
+      <FormSection section={{ ...run.section, form: run.section.form ?? "" }} />
+    ) : (
+      <PageView
+        slug={slug}
+        data={run.data}
+        firstHeadingIsTitle={run.first ? undefined : false}
+      />
     )
-  }
+  )}
 </Site>

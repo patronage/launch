@@ -317,14 +317,12 @@ export const imageDensitySrcset = (
   width?: number,
   height?: number
 ): string | undefined => {
-  if (
-    !(
-      src.startsWith(`${IMAGE_ROUTE}/`) &&
-      RASTER_FILE.test(src) &&
-      Number.isFinite(renderedWidth) &&
-      renderedWidth > 0
-    )
-  ) {
+  if (!(
+    src.startsWith(`${IMAGE_ROUTE}/`) &&
+    RASTER_FILE.test(src) &&
+    Number.isFinite(renderedWidth) &&
+    renderedWidth > 0
+  )) {
     return undefined;
   }
 

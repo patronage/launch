@@ -103,7 +103,9 @@ if (route.kind === "listing") {
     newerHref: page > 1 ? listingPath(filter, page - 1) : undefined,
     olderHref: hasMore ? listingPath(filter, page + 1) : undefined,
     page,
-    stories: entries.map((entry) => adapter.toNewsSummary(entry, categoryImage)),
+    stories: entries.map((entry) =>
+      adapter.toNewsSummary(entry, categoryImage)
+    ),
   };
 }
 
@@ -117,37 +119,39 @@ if (listing) {
 }
 ---
 
-{
-  listing?.fragment ? (
-    <NewsCards olderHref={listing.olderHref} stories={listing.stories} />
-  ) : listing ? (
-    <Site title={pageTitle}>
-      <NewsListing
-        empty={listing.stories.length === 0}
-        eyebrow={listing.eyebrow}
-        heading={listing.heading}
-        intro={listing.intro}
-      >
-        <NewsCards
-          newerHref={listing.newerHref}
-          olderHref={listing.olderHref}
-          stories={listing.stories}
-        />
-      </NewsListing>
-      <script src="../../scripts/news-more.ts"></script>
-    </Site>
-  ) : story ? (
-    <Site
-      title={story.seo?.title || story.summary.title}
-      description={story.seo?.description || story.summary.excerpt}
-      content={{ collection: "news", id: story.id, slug: route.kind === "story" ? route.slug : "" }}
+{listing?.fragment ? (
+  <NewsCards olderHref={listing.olderHref} stories={listing.stories} />
+) : listing ? (
+  <Site title={pageTitle}>
+    <NewsListing
+      empty={listing.stories.length === 0}
+      eyebrow={listing.eyebrow}
+      heading={listing.heading}
+      intro={listing.intro}
     >
-      {story.isPreview ? (
-        <p class="bg-amber-100 px-4 py-2 text-center text-sm text-amber-950">
-          Preview: you are seeing unpublished changes.
-        </p>
-      ) : null}
-      <NewsStory body={story.body} story={story.summary} tags={story.tags} />
-    </Site>
-  ) : null
-}
+      <NewsCards
+        newerHref={listing.newerHref}
+        olderHref={listing.olderHref}
+        stories={listing.stories}
+      />
+    </NewsListing>
+    <script src="../../scripts/news-more.ts"></script>
+  </Site>
+) : story ? (
+  <Site
+    title={story.seo?.title || story.summary.title}
+    description={story.seo?.description || story.summary.excerpt}
+    content={{
+      collection: "news",
+      id: story.id,
+      slug: route.kind === "story" ? route.slug : "",
+    }}
+  >
+    {story.isPreview ? (
+      <p class="bg-amber-100 px-4 py-2 text-center text-sm text-amber-950">
+        Preview: you are seeing unpublished changes.
+      </p>
+    ) : null}
+    <NewsStory body={story.body} story={story.summary} tags={story.tags} />
+  </Site>
+) : null}

@@ -156,8 +156,10 @@ export const prepareSnapshot = (root, destination, revision = "HEAD") => {
           realpathSync.native(source),
           realpathSync.native(path)
         );
-      } catch {
-        throw new Error(`Unresolvable snapshot symlink: ${entry.path}`);
+      } catch (error) {
+        throw new Error(`Unresolvable snapshot symlink: ${entry.path}`, {
+          cause: error,
+        });
       }
 
       if (resolved === ".." || resolved.startsWith(`..${nodePath.sep}`)) {

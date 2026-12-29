@@ -33,15 +33,15 @@
   },
   "dependencies": {
     "@patronage/mcp-core": "workspace:*",
-    "graphql": "17.1.0",
+    "graphql": "17.2.0",
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "5.20261217.1",
+    "@cloudflare/workers-types": "5.20261225.1",
     "@patronage/access": "workspace:*",
     "@types/node": "catalog:",
-    "evlog": "2.39.0",
-    "tsdown": "0.23.11",
+    "evlog": "2.41.0",
+    "tsdown": "0.23.13",
     "vitest": "catalog:"
   },
   "engines": {

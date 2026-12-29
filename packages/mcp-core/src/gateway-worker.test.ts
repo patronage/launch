@@ -1086,6 +1086,40 @@ describe("Approval route", () => {
     });
   });
 
+  it("keeps the write receipt when the approver closes the page before the write ends", async () => {
+    runReports.getRun = PAUSED_RUN;
+    const { csrf, preview, events, token, worker } = await openApproval();
+
+    const held = new AbortController();
+    approveGate = delay(60_000, held.signal);
+
+    const streamed = await worker.fetch(
+      approvalDecision("exec_1", token, { csrf, decision: "approve", preview }),
+      env,
+      executionContext()
+    );
+
+    const reader = streamed.body?.getReader();
+    await reader?.read();
+    const left = reader?.cancel("client disconnected");
+
+    // The write is still being applied, so its event waits.
+    await delay(20);
+
+    expect(events).toHaveLength(1);
+
+    held.abort();
+    await left;
+
+    expect(events).toHaveLength(2);
+    expect(events[1]).toMatchObject({
+      approval: { decision: "approve", outcome: "approved" },
+      audit: { action: "wp.apply", outcome: "success" },
+      http: { status: 200, stream: { outcome: "cancelled" } },
+      write: { action: "wp.apply", changed: 1, outcome: "success" },
+    });
+  });
+
   it("does not re-record the write receipt when a completed run's page is only reloaded", async () => {
     runReports.getRun = APPLIED_RUN;
 
