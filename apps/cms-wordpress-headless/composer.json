@@ -8,11 +8,11 @@
     "composer/installers": "2.4.0",
     "wp-graphql/wp-graphql": "2.32.0",
     "wp-graphql/wp-graphql-acf": "3.3.1",
-    "wordpress/secure-custom-fields": "6.9.12.1",
+    "wordpress/secure-custom-fields": "6.9.14.1",
     "wp-graphql/wp-graphql-smart-cache": "2.6.1",
     "vinkla/extended-acf": "14.6.2",
     "johnbillion/extended-cpts": "5.1.0",
-    "wordpress-plugin/formidable": "7.2"
+    "wordpress-plugin/formidable": "7.3"
   },
   "repositories": [
     {
@@ -64,11 +64,11 @@
       "type": "package",
       "package": {
         "name": "wordpress/secure-custom-fields",
-        "version": "6.9.12.1",
+        "version": "6.9.14.1",
         "type": "wordpress-plugin",
         "dist": {
           "type": "zip",
-          "url": "https://downloads.wordpress.org/plugin/secure-custom-fields.6.9.12.1.zip"
+          "url": "https://downloads.wordpress.org/plugin/secure-custom-fields.6.9.14.1.zip"
         },
         "require": {
           "composer/installers": "^2.2"
@@ -79,11 +79,11 @@
       "type": "package",
       "package": {
         "name": "wordpress-plugin/formidable",
-        "version": "7.2",
+        "version": "7.3",
         "type": "wordpress-plugin",
         "dist": {
           "type": "zip",
-          "url": "https://downloads.wordpress.org/plugin/formidable.7.2.zip"
+          "url": "https://downloads.wordpress.org/plugin/formidable.7.3.zip"
         },
         "require": {
           "composer/installers": "^2.2"

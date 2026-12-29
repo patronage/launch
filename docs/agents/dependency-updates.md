@@ -24,6 +24,7 @@ A procedure an unattended agent can follow once a week to move Launch's npm and 
 | `pg`, `@types/pg` (`apps/payload`) | 8.20.0 | `@payloadcms/db-postgres` pins both exactly. A second `@types/pg` fails the Payload typecheck. | db-postgres moves its pins. Match them. |
 | `graphql` (`apps/payload`, `packages/payload-cache`) | 16.x | `payload` and `@payloadcms/next` need `^16.8.1`, so 17 is out. Keep both pins equal: with two versions pnpm installs `payload` twice and the Payload typecheck fails. | Payload's peer range takes 17. |
 | `packageManager` pnpm | 12.21.0 | See Rules. | A PR that also reruns `builds:configure` for each app. |
+| `vinkla/extended-acf` (both WordPress installs) | 14.6.2 | 15.x needs PHP 8.4. The installs pin Composer's platform to PHP 8.3, and Composer's platform check stops the site on an older PHP than the pin. | The CMS server and the local Docker images run PHP 8.4. Raise the pin, the images and the package together. |
 
 ## 1. Set up
 
