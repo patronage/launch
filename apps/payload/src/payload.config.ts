@@ -1,6 +1,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { payloadCache } from "@patronage/launch-payload-cache";
 import { formBuilderPlugin } from "@payloadcms/plugin-form-builder";
 import { nestedDocsPlugin } from "@payloadcms/plugin-nested-docs";
 import { lexicalEditor } from "@payloadcms/richtext-lexical";
@@ -22,6 +23,7 @@ import {
 } from "./demo-locales";
 import { formOverrides } from "./forms";
 import { SiteSettings } from "./globals/site-settings";
+import { clearTags } from "./lib/clear-tags";
 import { mcp } from "./mcp";
 import { redirects } from "./redirects";
 import { richTextBlocks } from "./rich-text/blocks";
@@ -79,6 +81,10 @@ export default buildConfig({
     }),
     redirects(),
     seo(),
+    // Clears cached content (lib/content.ts) when it is published, unpublished
+    // or deleted. Last, so it also covers the collections the others add.
+    // Visitors create submissions, and no page shows one.
+    payloadCache({ clearTags, exclude: ["form-submissions"] }),
   ],
   secret: env.PAYLOAD_SECRET || "",
   storage: [

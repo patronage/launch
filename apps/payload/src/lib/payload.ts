@@ -1,3 +1,8 @@
+import {
+  ACCESS_ASSERTION_HEADER,
+  FORWARDED_JWT_HEADER,
+} from "@patronage/access";
+import { mayBeSignedIn } from "@patronage/launch-payload-cache";
 import { draftMode, headers as getHeaders } from "next/headers";
 import { getPayload } from "payload";
 import { cache } from "react";
@@ -21,13 +26,22 @@ export const getFrontendPayload = cache(async () => {
   return { draft, payload, user };
 });
 
-/** The site settings global, read once per request for the layout and its metadata. */
-export const getSiteSettings = cache(async () => {
-  const { payload, user } = await getFrontendPayload();
-
-  return payload.findGlobal({
-    overrideAccess: false,
-    slug: "site-settings",
-    user,
+/**
+ * The signed-in editor behind this request, or null for a visitor. A request
+ * without any credential is a visitor's, so Payload never starts for it: its
+ * page comes from the cache (lib/content.ts). The Access strategies
+ * (lib/access-strategies.ts) read the two headers.
+ */
+export const getEditor = cache(async () => {
+  const credential = mayBeSignedIn(await getHeaders(), {
+    headerNames: [ACCESS_ASSERTION_HEADER, FORWARDED_JWT_HEADER],
   });
+
+  if (!credential) {
+    return null;
+  }
+
+  const { draft, payload, user } = await getFrontendPayload();
+
+  return user ? { draft, payload, user } : null;
 });

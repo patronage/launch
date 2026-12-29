@@ -33,7 +33,7 @@ An upstream call that fails after the event was emitted, such as the background 
 
 ### Data cache
 
-vinext treats a data cache read that fails as a miss and drops a write that fails, so a broken store shows only as slower pages and more reads sent to the CMS. web-wordpress points vinext's `cache.data` at a module that wraps the KV adapter:
+vinext treats a data cache read that fails as a miss and drops a write that fails, so a broken store shows only as slower pages and more reads sent to the CMS. web-wordpress and Payload point vinext's `cache.data` at a module that wraps the KV adapter:
 
 ```ts
 // lib/data-cache-adapter.ts; vite.config.ts sets cache.data.adapter to this file

@@ -1,6 +1,9 @@
+import { isProbePath } from "@patronage/launch-logging/probe";
+
 import type { Page, Redirect } from "@/payload-types";
 
 import { postPath } from "./posts";
+import { PROBE_GUARD } from "./probe-guard";
 import { sameSitePath } from "./same-site-path";
 
 /** A placeholder origin, for checks where only the path matters. */
@@ -23,8 +26,12 @@ export const fromPathError = (from: string): string | undefined => {
     return "Enter a path on this site that starts with one /, such as /old-page.";
   }
 
-  return /[?#]/u.test(from)
-    ? "Enter the path only. Redirects match without the query string or #anchor."
+  if (/[?#]/u.test(from)) {
+    return "Enter the path only. Redirects match without the query string or #anchor.";
+  }
+
+  return isProbePath(from, PROBE_GUARD)
+    ? "The site always answers this path with “not found”, because scanners look for it."
     : undefined;
 };
 

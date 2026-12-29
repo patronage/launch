@@ -27,6 +27,7 @@ await main(root, (ctx) =>
       "ACCESS_TEAM_DOMAIN",
       "ACCESS_AUD",
       "ACCESS_GATEWAY_AUD",
+      "VINEXT_KV_CACHE_ID",
     ],
     // A Postgres Preview also needs PREVIEW_DATABASE_URL at build time, to
     // prepare its schema. It is a secret, so it is set on the trigger by hand

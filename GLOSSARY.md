@@ -48,7 +48,7 @@ The domain language for Launch: reference sites that run a CMS behind Cloudflare
 
 **Preview**: An editor viewing unpublished content through the Front-end, started from the CMS's preview button with a short-lived signed link. _Avoid_: Draft mode (outside vinext code)
 
-**Cache tag**: A label on a cached Front-end response (a node id, a list, or `path:<path>`) that the CMS purges when matching content changes. _Avoid_: Surrogate key, cache key
+**Cache tag**: A label on a cached Front-end response (a node id, a list, a Payload collection, or `path:<path>`) that the CMS purges when matching content changes. _Avoid_: Surrogate key, cache key
 
 **Wide event**: One structured log record per request or job that carries everything known about it, emitted by evlog in Workers and by the logging mu-plugin in WordPress. _Avoid_: Log line, trace (for the record)
 

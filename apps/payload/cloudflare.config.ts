@@ -3,6 +3,9 @@ import { bindings, defineConfig, defineWorker } from "cf/config";
 // PAYLOAD_DB=postgres swaps D1 for Postgres through Hyperdrive (see src/db.ts).
 const usePostgres = process.env.PAYLOAD_DB === "postgres";
 
+// The data cache namespace is per account, so its id comes from the build.
+const kvCacheId = process.env.VINEXT_KV_CACHE_ID;
+
 // A Preview runs branch code, so it never binds production content. It gets
 // its own database and media bucket, named by build variables, and a Preview
 // build without them fails rather than falling back to production. On D1 that
@@ -93,6 +96,12 @@ export default defineConfig(({ isPreview }) => {
         IMAGES: bindings.images(),
         PAYLOAD_SECRET: bindings.secret(),
         R2: bindings.r2({ name: preview?.bucket ?? "launch-payload-media" }),
+        // Cached content (src/lib/content.ts). Without an id, the first deploy
+        // creates the namespace. Every key holds the build's ID, so a Preview
+        // never reads what production cached.
+        VINEXT_KV_CACHE: bindings.kv(
+          isPreview || !kvCacheId ? {} : { id: kvCacheId }
+        ),
       },
       // WORKER_LOGPUSH=true sends this Worker's logs, evlog wide events
       // included, to the account's workers_trace_events Logpush job.

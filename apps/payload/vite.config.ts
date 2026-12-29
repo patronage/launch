@@ -2,6 +2,7 @@ import { fileURLToPath } from "node:url";
 
 import { cloudflare } from "@cloudflare/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
+import { kvDataAdapter } from "@vinext/cloudflare/cache/kv-data-adapter";
 import vinext from "vinext";
 import { defineConfig } from "vite";
 
@@ -68,7 +69,18 @@ export default defineConfig({
       name: "launch-preview-peer-address",
     },
     tailwindcss(),
-    vinext(),
+    vinext({
+      // A visitor's reads (src/lib/content.ts) live in KV, through
+      // src/lib/data-cache-adapter.ts.
+      cache: {
+        data: {
+          ...kvDataAdapter(),
+          adapter: fileURLToPath(
+            new URL("src/lib/data-cache-adapter.ts", import.meta.url)
+          ),
+        },
+      },
+    }),
     cloudflare({
       // With the demo's locales on, the local D1 and media live apart from
       // the ordinary ones, whose schema differs.
