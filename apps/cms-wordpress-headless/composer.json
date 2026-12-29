@@ -4,13 +4,13 @@
   "type": "project",
   "license": "MIT",
   "require": {
-    "php": ">=8.2",
+    "php": ">=8.4",
     "composer/installers": "2.4.0",
     "wp-graphql/wp-graphql": "2.32.0",
     "wp-graphql/wp-graphql-acf": "3.3.1",
     "wordpress/secure-custom-fields": "6.9.14.1",
     "wp-graphql/wp-graphql-smart-cache": "2.6.1",
-    "vinkla/extended-acf": "14.6.2",
+    "vinkla/extended-acf": "15.1.1",
     "johnbillion/extended-cpts": "5.1.0",
     "wordpress-plugin/formidable": "7.3"
   },
@@ -98,7 +98,7 @@
       "composer/installers": true
     },
     "platform": {
-      "php": "8.3"
+      "php": "8.4"
     }
   },
   "extra": {
