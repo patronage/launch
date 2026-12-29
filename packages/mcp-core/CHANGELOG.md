@@ -1,5 +1,17 @@
 # @patronage/mcp-core
 
+## 0.5.0
+
+### Minor Changes
+
+- 65622e9: Add an optional `GET /mcp/feedback/queue` endpoint for a read-only service with its own Cloudflare Access audience. It lists open and acknowledged reports without a maintainer token.
+
+### Patch Changes
+
+- 94f21d4: Updated dependencies to their latest minor and patch releases.
+- Updated dependencies [94f21d4]
+  - @patronage/access@0.3.2
+
 ## 0.4.0
 
 ### Minor Changes

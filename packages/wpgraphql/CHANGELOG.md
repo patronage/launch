@@ -1,5 +1,16 @@
 # @patronage/launch-wpgraphql
 
+## 0.1.4
+
+### Patch Changes
+
+- 6eb5236: Updated dependencies to their latest minor and patch releases.
+- f6b033c: Add `cacheLifeFor(tags)`, which picks a cached WordPress read's life from its tags: 30 days for a read an edit can expire (a Smart Cache node or list key, or a `path:` tag) and one day for a read with only the catch-all tag, both refreshing hourly. `list:user`, which Smart Cache never purges, malformed tags and tags over the cache's 256-character limit don't earn the long life.
+- abc2755: `createWordPressFetch` now gives each request a time limit, `timeoutMs` (default 30 seconds, exported as `DEFAULT_WORDPRESS_TIMEOUT_MS`; `Infinity` turns it off), for WordPress to answer. It works alongside any `signal` the caller passes. When the limit ends a request it throws `WordPressQueryError` with the new code `timeout`, and any other fetch failure throws the new code `network`; both count as errors on `upstream.<name>`. An abort from the caller's own signal is rethrown unchanged, and messages never name the URL or credentials.
+- Updated dependencies [94f21d4]
+  - @patronage/access@0.3.2
+  - @patronage/launch-logging@0.5.1
+
 ## 0.1.3
 
 ### Patch Changes
