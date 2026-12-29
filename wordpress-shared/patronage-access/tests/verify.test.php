@@ -239,6 +239,26 @@ assert_same( false, $applies( false, 'fpm-fcgi', false ), 'guard off by default'
 assert_same( false, $applies( true, 'cli', false ), 'guard skips the command line' );
 assert_same( false, $applies( true, 'fpm-fcgi', true ), 'guard skips WP-CLI' );
 
+// A public path is an exact GET or HEAD. The trailing slash is a different
+// path, and nothing about the request may be used to reach another one.
+$health      = '/wp-json/patronage-fleet/v1/health';
+$health_paths = array( $health, $health . '/' );
+$is_public    = static fn ( string $method, string $uri, array $paths ): bool =>
+	Patronage_Access_JWT_Verifier::origin_request_is_public( $method, $uri, $paths );
+
+assert_same( true, $is_public( 'GET', $health, $health_paths ), 'health GET is public' );
+assert_same( true, $is_public( 'HEAD', $health . '/', $health_paths ), 'health HEAD with the slash is public' );
+assert_same( true, $is_public( 'get', $health . '?ready=1', $health_paths ), 'query string stays on the health path' );
+assert_same( false, $is_public( 'POST', $health, $health_paths ), 'POST stays guarded' );
+assert_same( false, $is_public( 'GET', $health . '/extra', $health_paths ), 'a subpath stays guarded' );
+assert_same( false, $is_public( 'GET', $health . '/', array( $health ) ), 'the trailing slash is not implied' );
+assert_same( false, $is_public( 'GET', '/wp-cron.php', $health_paths ), 'wp-cron stays guarded' );
+assert_same( false, $is_public( 'GET', '/wp-admin/site-health.php', $health_paths ), 'site health stays guarded' );
+assert_same( false, $is_public( 'GET', $health . '/../wp-admin/', $health_paths ), 'a .. segment stays guarded' );
+assert_same( false, $is_public( 'GET', '/wp-json/patronage-fleet/v1/health%2f../wp-admin/', $health_paths ), 'percent-encoding stays guarded' );
+assert_same( false, $is_public( 'GET', $health, array() ), 'no public paths means nothing is public' );
+assert_same( false, $is_public( '', $health, $health_paths ), 'a missing method stays guarded' );
+
 // ---------------------------------------------------------------------------
 // Browser login steps: a plain GET of the login screen probes once with the
 // guard cookie, then signs in only if the cookie came back.

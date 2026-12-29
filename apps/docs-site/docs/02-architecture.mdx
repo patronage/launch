@@ -56,3 +56,4 @@ The pattern every reference follows:
 1. The CMS admin and API are behind a Cloudflare Access application.
 2. The front-end Worker reaches the CMS with an Access service token, or (for Payload) through the Local API in the same Worker.
 3. The CMS tells the front-end what changed through a signed revalidation request, so public pages stay cached until an edit is published.
+4. A headless WordPress host that Access covers entirely can publish only `GET /wp-json/patronage-fleet/v1/health` (and the same path with a trailing slash) via a public path override, so an uptime check needs no service token. The override is off until it is set on that application. `wp-cron.php` and Site Health are not opened.

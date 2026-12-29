@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Patronage Access
  * Description: Locks WordPress behind Cloudflare Access. Optionally rejects any request that did not pass through Access, signs editors into wp-admin from their Access login, and authenticates REST and WPGraphQL requests as the user identified by a forwarded Access JWT, optionally requiring a gateway proof header.
- * Version: 1.1.0
+ * Version: 1.2.0
  * License: MIT
  * Requires PHP: 8.0
  */
@@ -43,6 +43,57 @@ final class Patronage_Access_JWT_Verifier {
 	 */
 	public static function origin_guard_applies( bool $enabled, string $sapi, bool $is_wp_cli ): bool {
 		return $enabled && 'cli' !== $sapi && ! $is_wp_cli;
+	}
+
+	/**
+	 * The request path, or null when it is not one safe absolute path.
+	 * A trailing slash is kept: it is a different path. Percent-encoding,
+	 * backslashes and `.` or `..` segments fail closed so a public-path
+	 * exemption cannot be stretched into another URL.
+	 */
+	public static function origin_request_path( string $request_uri ): ?string {
+		if ( '' === $request_uri || str_contains( $request_uri, '\\' ) || str_contains( $request_uri, "\0" ) ) {
+			return null;
+		}
+
+		$path = parse_url( $request_uri, PHP_URL_PATH );
+		if ( ! is_string( $path ) || ! str_starts_with( $path, '/' ) || str_contains( $path, '%' ) || str_contains( $path, '//' ) ) {
+			return null;
+		}
+
+		$segments = explode( '/', substr( $path, 1 ) );
+		$last     = count( $segments ) - 1;
+		foreach ( $segments as $index => $segment ) {
+			if ( '.' === $segment || '..' === $segment ) {
+				return null;
+			}
+			if ( '' === $segment && $index !== $last ) {
+				return null;
+			}
+		}
+
+		return $path;
+	}
+
+	/**
+	 * Whether this request may skip the origin guard. Only GET and HEAD, and
+	 * only an exact path from $public_paths. Access public-path patterns are
+	 * not globs here: `/health` does not cover `/health/` or `/health/extra`.
+	 *
+	 * @param string[] $public_paths
+	 */
+	public static function origin_request_is_public( string $method, string $request_uri, array $public_paths ): bool {
+		$normalized = strtoupper( $method );
+		if ( 'GET' !== $normalized && 'HEAD' !== $normalized ) {
+			return false;
+		}
+
+		$path = self::origin_request_path( $request_uri );
+		if ( null === $path ) {
+			return false;
+		}
+
+		return in_array( $path, $public_paths, true );
 	}
 
 	/**
@@ -483,9 +534,39 @@ final class Patronage_Access_REST_Auth {
 	 * platform URL gets nothing. Service tokens pass: this proves the request
 	 * came through Access, not who the user is.
 	 */
+	/**
+	 * Exact paths the `patronage_access_origin_public_paths` filter leaves
+	 * open. The default is none. A path here is not an Access pattern: it
+	 * does not expand `*`, and it must not be used for `wp-cron.php` or
+	 * Site Health loopbacks.
+	 *
+	 * @return string[]
+	 */
+	public static function origin_public_paths(): array {
+		$paths = apply_filters( 'patronage_access_origin_public_paths', array() );
+		if ( ! is_array( $paths ) ) {
+			return array();
+		}
+
+		$exact = array();
+		foreach ( $paths as $path ) {
+			if ( is_string( $path ) ) {
+				$exact[] = $path;
+			}
+		}
+
+		return $exact;
+	}
+
 	public static function guard_origin(): void {
 		$enabled = defined( 'PATRONAGE_ACCESS_REQUIRE_ORIGIN_JWT' ) && true === constant( 'PATRONAGE_ACCESS_REQUIRE_ORIGIN_JWT' );
 		if ( ! Patronage_Access_JWT_Verifier::origin_guard_applies( $enabled, PHP_SAPI, defined( 'WP_CLI' ) && WP_CLI ) ) {
+			return;
+		}
+
+		$method = isset( $_SERVER['REQUEST_METHOD'] ) && is_string( $_SERVER['REQUEST_METHOD'] ) ? $_SERVER['REQUEST_METHOD'] : '';
+		$uri    = isset( $_SERVER['REQUEST_URI'] ) && is_string( $_SERVER['REQUEST_URI'] ) ? $_SERVER['REQUEST_URI'] : '';
+		if ( Patronage_Access_JWT_Verifier::origin_request_is_public( $method, $uri, self::origin_public_paths() ) ) {
 			return;
 		}
 

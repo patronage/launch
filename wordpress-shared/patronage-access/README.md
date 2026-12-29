@@ -43,7 +43,9 @@ define( 'PATRONAGE_ACCESS_HEADER', 'X-Access-User-Jwt' );
 
 Access on a hostname only protects traffic that reaches the origin through Cloudflare. With `PATRONAGE_ACCESS_REQUIRE_ORIGIN_JWT` on, every web request must carry a valid `Cf-Access-Jwt-Assertion` for the origin audience. User logins and service tokens both pass: the guard proves the request came through Access, not who sent it. A missing or invalid assertion gets a 403, and a misconfigured site fails closed with a 500.
 
-The command line is exempt (WP-CLI, and system cron running `wp-cron.php` through PHP). WordPress's own loopback requests (`wp-cron.php` over HTTP, Site Health checks) go out to the public hostname and are stopped by Access, so set `DISABLE_WP_CRON` and run cron from the system scheduler.
+The command line is exempt (WP-CLI, and system cron running `wp-cron.php` through PHP). WordPress's own loopback requests (`wp-cron.php` over HTTP, Site Health checks) go out to the public hostname and are stopped by Access, so set `DISABLE_WP_CRON` and run cron from the system scheduler. Do not exempt those URLs.
+
+A request that skips Access through a public path override has no assertion. The `patronage_access_origin_public_paths` filter lists exact paths the guard then allows for GET and HEAD only. The default is none. Patronage Fleet adds `/wp-json/patronage-fleet/v1/health` and `/wp-json/patronage-fleet/v1/health/`, and nothing else. The comparison does not expand wildcards, and a path with `%`, `..` or an unexpected method stays guarded. The Access application still has to list those paths before a monitor on the public hostname can reach them.
 
 ## Browser login
 
