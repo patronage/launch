@@ -8,12 +8,22 @@ export interface ProbeGuardEntry {
   fetch: (request: Request, ...rest: never[]) => Promise<Response> | Response;
 }
 
+/** The end of a path: a file ending such as `.zip`, or `/config.json`. */
+export type ProbeEnding = `.${string}` | `/${string}`;
+
 export interface ProbeGuardOptions {
   /**
    * Paths the site does serve. A path equal to one of these, or under one
    * that ends in `/`, is never treated as a probe. Compared without case.
    */
   allow?: string[];
+  /**
+   * Endings to answer with a 404, at any depth: `.zip` for a kind of file,
+   * `/config.json` for a file name. Paths where sites keep real files, such
+   * as `/wp-content/uploads/` and `/api/`, are left alone. Start from
+   * {@link PROBE_FILE_ENDINGS}. Compared without case.
+   */
+  endings?: readonly ProbeEnding[];
   /**
    * More paths to answer with a 404. A path equal to one of these, or under
    * one that ends in `/`, is a probe. Compared without case.
@@ -22,36 +32,78 @@ export interface ProbeGuardOptions {
 }
 
 /**
- * Path segments, anywhere in the path, that only ever come from scanners:
- * version control, secrets and editor folders. `/.well-known/` is not here
- * and is never matched.
+ * The names starting with a dot that sites do serve: well-known files, and
+ * `/.rsc`, the home page's React payload in some vinext versions. Any other
+ * segment starting with a dot (`.env`, `.git`, `.aws`) only comes from
+ * scanners.
  */
+const SERVED_DOT_SEGMENTS = new Set([".rsc", ".well-known"]);
+
+/** Other path segments, anywhere in the path, that only come from scanners. */
 const PROBE_SEGMENTS = new Set([
-  ".aws",
-  ".bzr",
-  ".circleci",
-  ".docker",
-  ".ds_store",
-  ".git",
-  ".hg",
-  ".htaccess",
-  ".htpasswd",
-  ".idea",
-  ".npmrc",
-  ".ssh",
-  ".svn",
-  ".vscode",
+  "__vite_rsc_findsourcemapurl",
+  "_debugbar",
+  "_ignition",
+  "_profiler",
+  "authorized_keys",
   "cgi-bin",
+  "id_ed25519",
+  "id_rsa",
+  "server-status",
 ]);
 
-/** `.env`, `.env.local`, `.env.production.bak` and the like. */
-const ENV_SEGMENT = /^\.env(?:\..*)?$/u;
+/**
+ * Server-side script extensions no Launch site serves (Launch's front ends
+ * are Workers, and the CMS sits on its own hostname behind Access), bare Git
+ * repositories and editor backups such as `index.html~`.
+ */
+const PROBE_SEGMENT_ENDING = /(?:\.(?:asp|aspx|cgi|git|jsp|php\d?|phtml)|~)$/u;
 
 /**
- * Server-side script extensions no Launch site serves. Launch's front ends
- * are Workers, and the CMS sits on its own hostname behind Access.
+ * Names that could also be a page's slug, so they match only where a scanner
+ * looks: Spring's `/actuator` at the root, and a CVS folder's own files.
  */
-const PROBE_EXTENSION = /\.(?:asp|aspx|cgi|jsp|php\d?|phtml)$/u;
+const PROBE_LOCATION =
+  /^\/actuator(?:\/|$)|\/cvs\/(?:entries|repository|root)$/u;
+
+/** Database dumps, plain or compressed, backups and Terraform variables. */
+const PROBE_FILE =
+  /\.(?:bak|sql(?:\.(?:7z|bz2|gz|rar|tar|tgz|xz|zip|zst))*|tfvars)$/u;
+
+/**
+ * Where sites keep real files of any type, so no file ending is a probe
+ * there: WordPress uploads, media routes, APIs, admin screens, build assets
+ * and well-known files.
+ */
+const FILE_LOCATION =
+  /^\/(?:_emdash|_next|admin|api|media)\/|\/(?:\.well-known|wp-content\/uploads)\//u;
+
+/**
+ * Endings scanners ask for that some sites do serve, so they are not on the
+ * default list. A site that serves none of them passes the whole list as
+ * `endings`. General `.json`, `.js`, `.xml` and `.txt` are left out, because
+ * manifests, sitemaps and `robots.txt` use them.
+ */
+export const PROBE_FILE_ENDINGS = [
+  ".7z",
+  ".conf",
+  ".gz",
+  ".ini",
+  ".log",
+  ".pem",
+  ".rar",
+  ".tar",
+  ".tgz",
+  ".yaml",
+  ".yml",
+  ".zip",
+  "/auth.json",
+  "/config.json",
+  "/credentials.json",
+  "/firebase-config.json",
+  "/mcp.json",
+  "/secrets.json",
+] as const satisfies readonly ProbeEnding[];
 
 const decode = (pathname: string): string => {
   try {
@@ -72,20 +124,24 @@ const covers = (list: string[], path: string): boolean =>
       : path === prefix;
   });
 
-const onDefaultList = (path: string): boolean => {
-  const segments = path.split("/").filter(Boolean);
+const isProbeSegment = (segment: string): boolean =>
+  (segment.startsWith(".") && !SERVED_DOT_SEGMENTS.has(segment)) ||
+  PROBE_SEGMENTS.has(segment) ||
+  PROBE_SEGMENT_ENDING.test(segment);
 
-  // Any segment, so `/index.php/wp-json` style path info matches too.
-  return segments.some(
-    (s) =>
-      PROBE_SEGMENTS.has(s) || ENV_SEGMENT.test(s) || PROBE_EXTENSION.test(s)
-  );
-};
+const isProbeFile = (
+  path: string,
+  endings: readonly ProbeEnding[] = []
+): boolean =>
+  !FILE_LOCATION.test(path) &&
+  (PROBE_FILE.test(path) ||
+    endings.some((ending) => path.endsWith(ending.toLowerCase())));
 
 /**
- * True when `pathname` is on Launch's shared list of scanner paths, or on
- * `options.extra`, and not on `options.allow`. Percent-encoding and case are
- * ignored, so `/%2Eenv` and `/WP-LOGIN.PHP` match too.
+ * True when `pathname` is on Launch's shared list of scanner paths, on
+ * `options.extra` or has one of `options.endings`, and is not on
+ * `options.allow`. Percent-encoding and case are ignored, so `/%2Eenv` and
+ * `/WP-LOGIN.PHP` match too.
  */
 export const isProbePath = (
   pathname: string,
@@ -98,7 +154,11 @@ export const isProbePath = (
   }
 
   return (
-    onDefaultList(path) || (options.extra ? covers(options.extra, path) : false)
+    // Any segment, so `/index.php/wp-json` style path info matches too.
+    path.split("/").some(isProbeSegment) ||
+    PROBE_LOCATION.test(path) ||
+    isProbeFile(path, options.endings) ||
+    (options.extra ? covers(options.extra, path) : false)
   );
 };
 

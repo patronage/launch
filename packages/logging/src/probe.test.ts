@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { isProbePath, isProbeResponse, withProbeGuard } from "./probe.ts";
+import {
+  isProbePath,
+  isProbeResponse,
+  PROBE_FILE_ENDINGS,
+  withProbeGuard,
+} from "./probe.ts";
 
 const ctx = { waitUntil: () => {} };
 
@@ -60,6 +65,32 @@ const MUST_MATCH = [
   "/login.aspx",
   "/admin.jsp",
   "/template.phtml",
+  "/wp-content/uploads/2026/11/shell.php",
+  "/api/.git/config",
+  "/.config/gcloud/credentials.db",
+  "/.kube/config",
+  "/.streamlit/secrets.toml",
+  "/.well-known/.env",
+  "/..%2F..%2Fetc%2Fpasswd",
+  "/index.html~",
+  "/site.git",
+  "/site.git/config",
+  "/id_rsa",
+  "/keys/id_ed25519",
+  "/authorized_keys",
+  "/actuator",
+  "/actuator/env",
+  "/_debugbar/open",
+  "/_ignition/execute-solution",
+  "/app_dev/_profiler/phpinfo",
+  "/__vite_rsc_findSourceMapURL",
+  "/server-status",
+  "/CVS/Entries",
+  "/dump.sql",
+  "/backup/db.sql.gz",
+  "/db.sql.tar.gz",
+  "/index.html.bak",
+  "/terraform.tfvars",
 ];
 
 // Paths a Launch site does or may serve: pages, the CMS media route, proxied
@@ -92,7 +123,25 @@ const MUST_NOT_MATCH = [
   "/php",
   "/cgi",
   "/blog/git-workflow",
-  "/blog/.github-actions-notes",
+  "/.rsc",
+  "/about.rsc",
+  "/_next/static/chunks/app/[...slug]/page.js",
+  "/news/v1.2-released",
+  "/glossary/actuator",
+  "/stores/cvs",
+  "/cvs",
+  "/telescope",
+  "/news/how-to-read-sql",
+  "/guides/schema.sql.html",
+  "/api/media/file/example.sql",
+  "/_emdash/api/media/file/example.bak",
+  "/wp-content/uploads/2026/11/example.sql",
+  "/blog/wp-content/uploads/2026/11/example.sql",
+  // On PROBE_FILE_ENDINGS, so only a site that opts in answers these.
+  "/press-kit.zip",
+  "/sitemap.xml.gz",
+  "/debug.log",
+  "/config.json",
   "/%E0%A4%A",
 ];
 
@@ -127,6 +176,49 @@ describe(isProbePath, () => {
     expect(isProbePath("/BACKUP.ZIP", options)).toBeTruthy();
     expect(isProbePath("/backup.zip.txt", options)).toBeFalsy();
     expect(isProbePath("/old-administrator", options)).toBeFalsy();
+  });
+
+  it.each([
+    "/backup.zip",
+    "/BACKUP.ZIP",
+    "/site.tar.gz",
+    "/storage/logs/laravel.log",
+    "/docker-compose.yml",
+    "/server.pem",
+    "/config.json",
+    "/app/config.json",
+    "/firebase-config.json",
+    "/mcp.json",
+  ])("matches %s for a site that opts in to the endings", (path) => {
+    expect(isProbePath(path)).toBeFalsy();
+    expect(isProbePath(path, { endings: PROBE_FILE_ENDINGS })).toBeTruthy();
+  });
+
+  it.each([
+    ...MUST_NOT_MATCH.slice(0, MUST_NOT_MATCH.indexOf("/press-kit.zip")),
+    "/wp-content/uploads/2026/11/press-kit.zip",
+    "/media/2026/11/press-kit.zip",
+    "/api/media/file/press-kit.zip",
+    "/api/config.json",
+    "/_next/data/build/config.json",
+    "/admin/export.zip",
+    "/.well-known/mcp.json",
+    "/manifest.json",
+    "/site-config.json",
+    "/zip",
+  ])("leaves %s alone with the endings on", (path) => {
+    expect(isProbePath(path, { endings: PROBE_FILE_ENDINGS })).toBeFalsy();
+  });
+
+  it("lets a site pick its own endings and allow a file", () => {
+    expect(isProbePath("/a/B.DUMP", { endings: [".Dump"] })).toBeTruthy();
+    expect(isProbePath("/a/b.dumps", { endings: [".Dump"] })).toBeFalsy();
+    expect(
+      isProbePath("/downloads/press-kit.zip", {
+        allow: ["/downloads/"],
+        endings: [".zip"],
+      })
+    ).toBeFalsy();
   });
 
   it("lets allow win over extra", () => {
