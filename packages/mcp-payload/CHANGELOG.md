@@ -1,5 +1,14 @@
 # @patronage/mcp-payload
 
+## 0.3.3
+
+### Patch Changes
+
+- 94f21d4: Updated dependencies to their latest minor and patch releases.
+- Updated dependencies [94f21d4]
+- Updated dependencies [65622e9]
+  - @patronage/mcp-core@0.5.0
+
 ## 0.3.2
 
 ### Patch Changes

@@ -1,5 +1,13 @@
 # @patronage/launch-images
 
+## 0.1.3
+
+### Patch Changes
+
+- 94f21d4: Updated dependencies to their latest minor and patch releases.
+- 8575bd1: New `imageDensitySrcset(src, renderedWidth, width?, height?)`: `1x`, `1.5x` and `2x` candidates for an image drawn at a fixed CSS width, each from the narrowest route width that covers it, with repeated widths dropped and widths the original or its crop can't fill left out. Use it on an `<img>` without `sizes`; keep `imageSrcset` with `sizes` for images that stretch with the layout.
+- 6c60313: `serveImage` falls back when a resize fails. It tries AVIF (only when the output is 1,200 px or less on both sides), WebP and JPEG in turn by `Accept`, leaving out types at `q=0`, then the last once more; buffers the output and sets `content-type` from the bytes' file signature; and answers 503 with `no-store` and `retry-after` when every attempt fails. `original` may be a function that fetches it again for each attempt. New options: `onFailure(format, error)` and `cache` (a Workers Cache keyed by the new `imageCacheKey`). New exports: `negotiateFormats`, `imageCacheKey`, `sniffImageType`, `MAX_AVIF_SIZE`. `negotiateFormat` is deprecated.
+
 ## 0.1.2
 
 ### Patch Changes
