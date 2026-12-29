@@ -6,6 +6,7 @@ import type { WorkerExecutionContext } from "evlog/workers";
 import { z } from "zod";
 
 import type { BatchReceipt, OperationReceipt } from "./apply";
+import { settleWithin } from "./concurrency";
 import type { GatewayEnv } from "./env";
 import type { ExecuteResult } from "./run";
 
@@ -624,6 +625,22 @@ const setResponseFields = <TConsumer extends object>(
   });
 };
 
+// A Worker gets about 30 seconds once its client is gone. The event goes out
+// before that with what is known by then, rather than not at all.
+const ABANDONED_WORK_MS = 25_000;
+
+const heldWork = new WeakMap<object, Promise<void>>();
+
+// Names work the event must wait for when the client leaves before the
+// response has ended: an approval still being applied, whose receipt belongs
+// on the event whoever is left to read the page.
+export const holdEventFor = <TConsumer extends object>(
+  log: McpRequestLogger<TConsumer>,
+  work: Promise<void>
+): void => {
+  heldWork.set(log, work);
+};
+
 // Hands the body on unchanged and finishes the event once, when it ends: read
 // to its last byte, failed, or cancelled by a client that went away. Whatever
 // the handler set while the body was streaming is on the event by then.
@@ -653,6 +670,10 @@ const finishAfterStream = <TConsumer extends object>(
     log.set({ http: { stream: { outcome } } });
 
     try {
+      if (outcome !== "completed") {
+        await settleWithin(heldWork.get(log), ABANDONED_WORK_MS);
+      }
+
       await finish(
         error ? { error, status: response.status } : { status: response.status }
       );

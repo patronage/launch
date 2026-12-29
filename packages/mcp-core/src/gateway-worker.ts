@@ -51,6 +51,7 @@ import type { GatewayConnector } from "./gateway-connector";
 import {
   recordApprovalDecision,
   recordUpstreamRequests,
+  holdEventFor,
   recordWriteReceipt,
   SERVICE_VERSION,
   withMcpRequestLog,
@@ -723,8 +724,21 @@ const streamApproval = (
   const writer = writable.getWriter();
   const encoder = new TextEncoder();
 
-  const write = (text: string): Promise<void> =>
-    writer.write(encoder.encode(text));
+  let clientGone = false;
+
+  // A write fails only when the client has left. What is left to do then is
+  // for the log, so it goes on without the page.
+  const write = async (text: string): Promise<void> => {
+    if (clientGone) {
+      return;
+    }
+
+    try {
+      await writer.write(encoder.encode(text));
+    } catch {
+      clientGone = true;
+    }
+  };
 
   const run = async (): Promise<void> => {
     let settled = false;
@@ -748,7 +762,7 @@ const streamApproval = (
     const poll = async (): Promise<void> => {
       await delay(PROGRESS_POLL_MS, stopWaiting.signal);
 
-      if (settled) {
+      if (settled || clientGone) {
         return;
       }
 
@@ -807,8 +821,9 @@ const streamApproval = (
     await write(renderStreamTail(outcome.body));
   };
 
-  // A client that went away only stops the writes, and the approval itself
-  // runs to its end in the Durable Object; nothing here may reject unobserved.
+  // A client that went away only stops the writes. The approval itself runs to
+  // its end in the Durable Object, and its receipt is still recorded, which is
+  // what the event is held for; nothing here may reject unobserved.
   // The stream is still the request's work after the response head has gone,
   // so it is handed to `waitUntil`: otherwise the runtime may cancel it once
   // the client disconnects, before the tail is written and the wide event
@@ -828,6 +843,7 @@ const streamApproval = (
   };
 
   const finishing = finish();
+  holdEventFor(log, finishing);
   deps.waitUntil?.(finishing);
 
   return new Response(readable, {
