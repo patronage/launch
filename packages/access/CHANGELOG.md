@@ -1,5 +1,11 @@
 # @patronage/access
 
+## 0.3.2
+
+### Patch Changes
+
+- 94f21d4: Updated dependencies to their latest minor and patch releases.
+
 ## 0.3.1
 
 ### Patch Changes
