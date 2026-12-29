@@ -188,6 +188,51 @@ try {
     }
   );
 
+  await step("a published edit replaces the cached page", async () => {
+    const id = pageUrl.split("/").pop();
+
+    const save = async (query, data) =>
+      await json(
+        await page.request.patch(`${base}/api/pages/${id}${query}`, { data })
+      );
+
+    await save("?draft=true", { title: "Unpublished edit" });
+
+    const before = await anonymousGet("/hello");
+
+    if (before.html.includes("Unpublished edit")) {
+      throw new Error("a draft edit is public");
+    }
+
+    await save("", { _status: "published", title: "Hello again" });
+
+    const after = await anonymousGet("/hello");
+
+    if (!after.html.includes("Hello again")) {
+      throw new Error("the old page is still served");
+    }
+
+    // KV takes one write per second to a key, so a clear that follows this
+    // closely runs a moment later (packages/payload-cache).
+    await save("", { _status: "published", title: "Hello vinext" });
+    await page.waitForTimeout(1500);
+
+    const last = await anonymousGet("/hello");
+
+    if (!last.html.includes("Hello vinext")) {
+      throw new Error("a second publish within a second is not shown");
+    }
+  });
+
+  await step("scanner paths get an empty 404", async () => {
+    const response = await page.request.get(`${base}/wp-login.php`);
+    const body = await response.text();
+
+    if (response.status() !== 404 || body !== "") {
+      throw new Error(`got ${response.status()} with ${body.length} bytes`);
+    }
+  });
+
   await step("GraphQL", async () => {
     const result = await json(
       await page.request.post(`${base}/api/graphql`, {

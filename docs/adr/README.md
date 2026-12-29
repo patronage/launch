@@ -12,7 +12,7 @@ To change a decision, add a new record that supersedes the old one and set the o
 | [0002](0002-plain-pnpm-workspaces.md) | Plain pnpm workspaces, exact pins, `minimumReleaseAge` 3h now and 72h as the goal |
 | [0003](0003-cloudflare-config-through-cf-cli.md) | No Wrangler files; `cloudflare.config.ts` plus cf CLI and API scripts |
 | [0004](0004-local-verification-and-workers-builds.md) | Superseded by 0025 |
-| [0005](0005-vinext-front-ends-on-workers.md) | vinext 1.4.x Front-ends on Workers; KV caching for WordPress; WPGraphQL, no REST Front-end |
+| [0005](0005-vinext-front-ends-on-workers.md) | vinext 1.4.x Front-ends on Workers; KV caching (Payload: see 0030); WPGraphQL, no REST Front-end |
 | [0006](0006-separate-wordpress-installs.md) | Separate headless and Timber WordPress installs |
 | [0007](0007-payload-single-app-on-d1.md) | Payload 4 as one app on the Local API, D1 by default, Postgres via Hyperdrive as an option |
 | [0008](0008-cms-neutral-content-model.md) | CMS-neutral Content model, one Adapter per CMS, rich text stays CMS-specific |
@@ -37,3 +37,4 @@ To change a decision, add a new record that supersedes the old one and set the o
 | [0027](0027-emdash-connector.md) | The EmDash connector reads EmDash's REST API from an allowlist, as the editor, through a gateway auth provider that trusts the forwarded Access JWT only with the gateway proof; writes save drafts, create drafts and publish, on the `_rev` read |
 | [0028](0028-logs-as-tables-in-a-log-catalog.md) | Logs land as versioned Iceberg tables in one Log catalog per provision name, through Basin Pipelines; Workers keep no binding; Launch ships the tables and a read-only `logs` connector, not what they mean |
 | [0029](0029-one-approved-npm-release-run.md) | Local verification and Workers Builds; one GitHub Actions workflow, started by a version PR's merge, publishes every pending npm version through Trusted Publishing after one approval and tags each release |
+| [0030](0030-payload-caches-published-content.md) | The Payload site caches published content in KV by default, clears it from Payload hooks after commit, and guards scanner paths; editors skip the cache |

@@ -44,6 +44,14 @@ describe(fromPathError, () => {
       expect(fromPathError(from)).toBeTypeOf("string");
     }
   );
+
+  // worker.ts answers these before the redirect could run.
+  it.each(["/old-page.php", "/.env", "/backup.zip"])(
+    "refuses %s, which the probe guard answers",
+    (from) => {
+      expect(fromPathError(from)).toMatch(/scanners/u);
+    }
+  );
 });
 
 describe(destinationUrlError, () => {

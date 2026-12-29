@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-10-29.
+Accepted, 2026-10-29. The Payload Front-end now caches published content: [ADR 0030](0030-payload-caches-published-content.md) replaces that line below.
 
 ## Context
 

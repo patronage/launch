@@ -5,13 +5,13 @@ import { Miniflare } from "miniflare";
 
 import cloudflareConfig from "../cloudflare.config.ts";
 
-// Miniflare keys local D1 state by database id, so the CLI takes the D1 and R2
-// bindings from cloudflare.config.ts to read and write the same files as the
+// Miniflare keys local D1 state by database id, so the CLI takes the D1, R2
+// and KV bindings from cloudflare.config.ts to read and write the same files as the
 // preview. D1 is false when PAYLOAD_DB=postgres. The config is a function of
 // the build; the CLI runs locally, never as a Preview.
 const { worker } = await cloudflareConfig({ isPreview: false });
-const { D1, R2 } = worker.env;
-const bindings = { R2 };
+const { D1, R2, VINEXT_KV_CACHE } = worker.env;
+const bindings = { R2, VINEXT_KV_CACHE };
 
 if (D1) {
   bindings.D1 = D1;

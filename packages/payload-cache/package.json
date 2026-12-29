@@ -1,0 +1,47 @@
+{
+  "name": "@patronage/launch-payload-cache",
+  "version": "0.0.0",
+  "description": "Tag-based caching for a Payload site that renders in the same Worker: tags each cached Local API read with what it touched, and clears those tags once a publish, unpublish or delete has committed.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/patronage/launch.git",
+    "directory": "packages/payload-cache"
+  },
+  "files": [
+    "dist",
+    "CHANGELOG.md"
+  ],
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      }
+    },
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsdown",
+    "prepack": "pnpm build",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "graphql": "16.15.0",
+    "payload": "4.0.0-beta.15",
+    "tsdown": "0.23.11",
+    "vitest": "catalog:"
+  },
+  "peerDependencies": {
+    "payload": "^4.0.0-beta.15"
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  }
+}

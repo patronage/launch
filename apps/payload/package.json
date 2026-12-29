@@ -34,6 +34,7 @@
     "@patronage/access": "workspace:*",
     "@patronage/launch-images": "workspace:*",
     "@patronage/launch-logging": "workspace:*",
+    "@patronage/launch-payload-cache": "workspace:*",
     "@payloadcms/db-d1-sqlite": "4.0.0-beta.15",
     "@payloadcms/db-postgres": "4.0.0-beta.15",
     "@payloadcms/live-preview-react": "4.0.0-beta.15",

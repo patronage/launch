@@ -9,73 +9,36 @@ import {
 } from "@launch/ui";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { cache } from "react";
 
 import { LivePreviewRefresh } from "@/components/live-preview-refresh";
 import { PayloadRichText } from "@/components/rich-text";
+import { getPage, getPageList, getSiteSettings } from "@/lib/content";
 import { followRedirect } from "@/lib/follow-redirect";
-import { PAGE_QUERY } from "@/lib/page-query";
-import { getFrontendPayload, getSiteSettings } from "@/lib/payload";
+import { getEditor } from "@/lib/payload";
 import { payloadAdapter, toImage } from "@/lib/sections";
 import { documentMetadata, siteOrigin } from "@/lib/seo";
 import type { Page as PayloadPage } from "@/payload-types";
 
 export const dynamic = "force-dynamic";
 
-const HOME_SLUG = "home";
-
 interface Props {
   params: Promise<{ slug?: string[] }>;
 }
 
-/**
- * Finds the page at a path. Slugs are unique, so the last segment picks the
- * document (the home slug at /), and its nested-docs breadcrumbs must give
- * back the same path, so /home and /wrong-parent/child are not found.
- * Cached per request by path, so generateMetadata and the page share a read.
- */
-const findPage = cache(async (path: string) => {
-  const { draft, payload, user } = await getFrontendPayload();
-  const segments = path.split("/").filter(Boolean);
-
-  const { docs } = await payload.find({
-    ...PAGE_QUERY,
-    collection: "pages",
-    draft,
-    limit: 1,
-    overrideAccess: false,
-    user,
-    where: { slug: { equals: segments.at(-1) ?? HOME_SLUG } },
-  });
-
-  const [page] = docs;
-
-  return page && payloadAdapter.pagePath(page) === path ? page : null;
-});
-
 /** The page index, shown at / until a page with the home slug exists. */
 const PageIndex = async () => {
-  const { payload, user } = await getFrontendPayload();
-
-  const pages = await payload.find({
-    collection: "pages",
-    depth: 0,
-    overrideAccess: false,
-    select: { breadcrumbs: true, slug: true, title: true },
-    sort: "title",
-    user,
-  });
+  const pages = await getPageList();
 
   return (
     <Section paddingBottom="lg" paddingTop="lg">
       <Container className="flex flex-col gap-8">
         <Typography variant="h1">Pages</Typography>
         <ul className="grid max-w-3xl divide-y border-y" data-testid="pages">
-          {pages.docs.map((page) => (
-            <li key={page.id}>
+          {pages.map((page) => (
+            <li key={page.path}>
               <Link
                 className="hover:text-section-accent block py-3 font-medium"
-                href={payloadAdapter.pagePath(page) ?? "/"}
+                href={page.path}
               >
                 {page.title}
               </Link>
@@ -90,7 +53,7 @@ const PageIndex = async () => {
 const pageFor = async (params: Props["params"]) => {
   const { slug = [] } = await params;
 
-  return { page: await findPage(`/${slug.join("/")}`), slug };
+  return { page: await getPage(`/${slug.join("/")}`), slug };
 };
 
 export const generateMetadata = async ({ params }: Props) => {
@@ -175,11 +138,11 @@ const Page = async ({ params }: Props) => {
     notFound();
   }
 
-  const { draft } = await getFrontendPayload();
+  const editor = await getEditor();
 
   return (
     <>
-      {draft && <LivePreviewRefresh />}
+      {editor?.draft && <LivePreviewRefresh />}
       <PageBody page={page} />
     </>
   );

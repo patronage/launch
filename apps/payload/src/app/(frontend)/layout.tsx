@@ -2,7 +2,8 @@ import { FontLinks, navLinkClass, SiteFooter, SiteHeader } from "@launch/ui";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { getFrontendPayload, getSiteSettings } from "@/lib/payload";
+import { getSiteSettings } from "@/lib/content";
+import { getEditor } from "@/lib/payload";
 import { NEWS_PATH } from "@/lib/posts";
 
 import "./styles.css";
@@ -17,7 +18,7 @@ export const generateMetadata = async () => {
 };
 
 const RootLayout = async ({ children }: { children: ReactNode }) => {
-  const { user } = await getFrontendPayload();
+  const editor = await getEditor();
   const settings = await getSiteSettings();
 
   return (
@@ -29,7 +30,7 @@ const RootLayout = async ({ children }: { children: ReactNode }) => {
         <SiteHeader
           actions={
             <a className={navLinkClass} href="/admin">
-              {user ? `Admin (${user.email})` : "Admin"}
+              {editor ? `Admin (${editor.user.email})` : "Admin"}
             </a>
           }
           brand={<Link href="/">{settings.siteName}</Link>}

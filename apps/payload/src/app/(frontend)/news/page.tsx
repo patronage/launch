@@ -12,7 +12,7 @@ import {
 } from "@launch/ui";
 import Link from "next/link";
 
-import { getFrontendPayload, getSiteSettings } from "@/lib/payload";
+import { getNews, getSiteSettings } from "@/lib/content";
 import { formatDate, NEWS_PATH, postPath } from "@/lib/posts";
 import { toImage } from "@/lib/sections";
 import { documentMetadata, siteOrigin } from "@/lib/seo";
@@ -33,23 +33,7 @@ export const generateMetadata = async () => {
 
 /** Published posts, featured first, then newest first. */
 const NewsPage = async () => {
-  const { payload, user } = await getFrontendPayload();
-
-  const { docs: posts } = await payload.find({
-    collection: "posts",
-    depth: 1,
-    limit: 24,
-    overrideAccess: false,
-    select: {
-      excerpt: true,
-      hero: true,
-      publishedAt: true,
-      slug: true,
-      title: true,
-    },
-    sort: ["-featured", "-publishedAt"],
-    user,
-  });
+  const posts = await getNews();
 
   return (
     <Section paddingBottom="lg" paddingTop="lg">

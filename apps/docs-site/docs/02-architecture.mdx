@@ -30,6 +30,7 @@ docs/              Engineering notes: decision records in docs/adr/, research in
 - **`access`**: published to npm as `@patronage/access`. It provisions the Access applications, calls the CMS through Access, and verifies Access tokens. See [Lock the CMS behind Cloudflare Access](/research/access-lockdown).
 - **`logging`**: published to npm as `@patronage/launch-logging`. The Worker wrapper that prints one wide event per request, and the script that provisions a site's Log catalog. WordPress's side is the `patronage-logging` mu-plugin. See [Logging](/references/logging).
 - **`wpgraphql`**: published to npm as `@patronage/launch-wpgraphql`. The transport every headless WordPress front-end uses: the Access service token and preview identity, persisted query IDs, WPGraphQL Smart Cache tags, typed read errors and `upstream.wordpress` timing. It has no framework code, so an App Router or Pages Router site can use it. See [Headless WordPress](/references/headless-wordpress).
+- **`payload-cache`**: published to npm as `@patronage/launch-payload-cache`. A Payload plugin and helpers that cache published content for a site rendering in the same Worker, and clear it when an editor publishes. See [Payload](/references/payload#caching).
 - **`worker-scripts`**: shared deploy, secrets and Workers Builds steps. Each app keeps a thin script for the steps it uses. Every Worker has `scripts/deploy.mjs`. `scripts/secrets.mjs` is in the Payload app, the WordPress front end and EmDash. `scripts/workers-builds.mjs` is in the docs site, Payload and the WordPress front end.
 - **`sections-preview`**: a parity test and a static page that render the same page from both CMSs side by side.
 - **`demo-content`**: the placeholder images and their alt text that every CMS's seed uses.
@@ -55,4 +56,4 @@ The pattern every reference follows:
 
 1. The CMS admin and API are behind a Cloudflare Access application.
 2. The front-end Worker reaches the CMS with an Access service token, or (for Payload) through the Local API in the same Worker.
-3. The CMS tells the front-end what changed through a signed revalidation request, so public pages stay cached until an edit is published.
+3. The CMS tells the front-end what changed, WordPress through a signed revalidation request and Payload from its own hooks in the same Worker, so public pages stay cached until an edit is published.

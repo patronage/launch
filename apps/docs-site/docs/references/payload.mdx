@@ -68,6 +68,26 @@ On `localhost` only, the login page offers a one-click sign-in as the first user
 
 On the deployed Worker, Cloudflare Access signs editors in: an editor who passes Access lands in the admin as the Payload user with the same email. **Log out** works as it does in the WordPress admin: it ends the CMS session but not the Access session, and shows the login form. From there the editor signs in with a password, or chooses **Sign in with Access as …** to go straight back in. For an hour after logging out, the admin keeps showing the form instead of signing the editor in automatically. WordPress's `patronage-access` plugin does the same from version 1.1.0. To end the Access session itself, visit `/cdn-cgi/access/logout`; Access ends it for every Access-protected app.
 
+## Caching
+
+A visitor's page comes from Workers KV and opens no database connection. Without a cache, each page opened four to seven: one for every query, because a Worker can't share a database socket between requests.
+
+| What | How it behaves |
+| --- | --- |
+| Pages, posts, the news listing, site settings, redirects | Cached as an anonymous visitor would read them. The HTML is still rendered for each request. |
+| Publish, edit, unpublish, trash, restore, delete | Clears what the change affects, after the database has committed it. It shows at once where the editor is, and within about a minute in other Cloudflare locations. |
+| Drafts, autosaves | Clear nothing and are never cached. |
+| Signed-in editors, preview and Live Preview | Always read the database. |
+| An address with no page | Checked against one cached list of public addresses, so a made-up one costs no query. |
+| Scanner paths (`/.env`, `/wp-login.php`, `/backup.zip`) | An empty 404 before the app runs, from the [probe guard](/references/logging). A redirect can't start from one, and the admin says so. |
+| Changes made outside the Worker, such as SQL or the Payload CLI against a remote database | Show at the hourly refresh, or after the next build, whose cache starts empty. |
+
+Editors don't have to do anything, and there is no webhook: Payload clears the cache from its own hooks. Two publishes within a second are fine; the second shows about a second later, because KV takes one write per second to a key.
+
+The cached reads are in `src/lib/content.ts` and their queries in `src/lib/content-queries.ts`. A new page type needs a query there and a cached function beside the others. Its tags come from the collections it reads, so there is no list to keep. The shared parts are [`@patronage/launch-payload-cache`](https://github.com/patronage/launch/blob/main/packages/payload-cache/README.md), for other Payload sites. The Worker keeps the cache in the `VINEXT_KV_CACHE` namespace, which the first deploy creates.
+
+Each request's log line counts its cache reads as `dataCache` (`hits`, `stale`, `misses`), so a page that keeps missing is easy to find. See [Logging](/references/logging).
+
 ## Search and redirects
 
 Editors control how a page or post appears to search engines, and where old addresses go.
@@ -97,7 +117,7 @@ Committed migrations name no schema for this to work, and a test enforces it. St
 
 - `vite dev` does not work with Payload yet. Develop with `vite build` and `vite preview` until it does.
 - Every Local API call made for a visitor passes the visitor's `user` and `overrideAccess: false` explicitly. Only trusted server code, such as seeding and migrations, overrides access.
-- Front-end reads are wrapped in React's `cache()`, so the layout, the page and their `generateMetadata` share one auth check and one read of each document per request.
+- Front-end reads are wrapped in React's `cache()`, so the layout, the page and their `generateMetadata` share one auth check and one read of each document per request, also for an editor, whose reads skip the shared cache.
 - There is no schema push on Workers. Every environment uses migrations, and the Worker applies pending ones on its first request.
 - Image cropping and focal points are off, because there is no `sharp` on Workers.
 
