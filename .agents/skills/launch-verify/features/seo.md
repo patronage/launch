@@ -27,3 +27,4 @@ Preconditions: Payload is launched and seeded, Doctor passes, and a local admin 
 
 - `Location` headers are relative for paths on the site.
 - A reseed resets the SEO text and the seeded redirects.
+- Redirects are cached. One saved within about a second of another takes effect a moment later, so the drive waits 1.5 seconds after each.
