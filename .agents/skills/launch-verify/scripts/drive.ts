@@ -369,6 +369,10 @@ const payloadSeo: Drive = async ({ origin, dir, repoRoot }) => {
         created.push(body.doc.id);
       }
 
+      // Clears of one tag are at least 1.1 seconds apart (packages/payload-cache),
+      // so a redirect saved right after another shows a moment later.
+      await page.waitForTimeout(1500);
+
       return response.status();
     };
 
