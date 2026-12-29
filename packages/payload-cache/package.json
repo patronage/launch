@@ -1,6 +1,6 @@
 {
   "name": "@patronage/launch-payload-cache",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Tag-based caching for a Payload site that renders in the same Worker: tags each cached Local API read with what it touched, and clears those tags once a publish, unpublish or delete has committed.",
   "license": "MIT",
   "repository": {
