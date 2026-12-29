@@ -177,12 +177,10 @@ try {
         throw new Error(`image ${src} returned ${image.status()}`);
       }
 
-      if (
-        !(
-          home.html.includes("Running on vinext") &&
-          home.html.includes("Hello vinext")
-        )
-      ) {
+      if (!(
+        home.html.includes("Running on vinext") &&
+        home.html.includes("Hello vinext")
+      )) {
         throw new Error("home page is missing the global or the page");
       }
     }

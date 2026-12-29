@@ -12,7 +12,7 @@
     "typecheck": "pnpm --filter @patronage/mcp-core generate && cf workers types && tsc --noEmit"
   },
   "dependencies": {
-    "@cloudflare/codemode": "0.5.10",
+    "@cloudflare/codemode": "0.5.11",
     "@patronage/mcp-core": "workspace:*",
     "@patronage/mcp-emdash": "workspace:*",
     "@patronage/mcp-logs": "workspace:*",
@@ -20,10 +20,10 @@
     "@patronage/mcp-wordpress": "workspace:*"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "2.2.0",
+    "@cloudflare/vite-plugin": "2.2.3",
     "@launch/worker-scripts": "workspace:*",
     "@types/node": "catalog:",
-    "cf": "1.2.0",
+    "cf": "1.4.0",
     "vite": "catalog:"
   },
   "engines": {

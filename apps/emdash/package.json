@@ -37,7 +37,7 @@
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
-    "cf": "1.2.0",
+    "cf": "1.4.0",
     "vitest": "catalog:"
   },
   "emdash": {

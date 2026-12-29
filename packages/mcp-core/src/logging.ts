@@ -1,9 +1,8 @@
 import type { AuditableLogger, DrainContext, RedactConfig } from "evlog";
-import { initWorkersLogger, withEvlog } from "evlog/workers";
-import type {
-  EvlogWorkersOptions,
-  WorkerExecutionContext,
-} from "evlog/workers";
+import { defineFrameworkIntegration } from "evlog/toolkit";
+import type { BaseEvlogOptions, FrameworkRequestHandle } from "evlog/toolkit";
+import { initWorkersLogger } from "evlog/workers";
+import type { WorkerExecutionContext } from "evlog/workers";
 import { z } from "zod";
 
 import type { BatchReceipt, OperationReceipt } from "./apply";
@@ -238,6 +237,48 @@ initWorkersLogger({
     version: SERVICE_VERSION,
   },
   redact: REDACTION,
+});
+
+// The Cloudflare fields evlog's own Workers wrapper puts on an event. An absent
+// or misshapen one is left out.
+const cloudflareRequestSchema = z.object({
+  cf: z
+    .object({
+      asn: z.number().optional().catch(undefined),
+      colo: z.string().optional().catch(undefined),
+      country: z.string().optional().catch(undefined),
+    })
+    .catch({}),
+});
+
+interface LoggedRequest {
+  ctx: WorkerExecutionContext;
+  request: Request;
+}
+
+// evlog's `withEvlog` emits the event as soon as the handler returns, except
+// for the streams it knows (event streams, NDJSON). The approval page is
+// streamed HTML whose receipt is only known at its end, so this wrapper starts
+// the event here and finishes it itself, once the body has ended.
+const integration = defineFrameworkIntegration<LoggedRequest>({
+  attachLogger: ({ request }: LoggedRequest, logger: AuditableLogger) => {
+    logger.set({
+      ...cloudflareRequestSchema.parse(request).cf,
+      cfRay: request.headers.get("cf-ray") ?? undefined,
+      traceparent: request.headers.get("traceparent") ?? undefined,
+    });
+  },
+  extractRequest: ({ request }) => ({
+    headers: request.headers,
+    method: request.method,
+    path: new URL(request.url).pathname,
+    requestId:
+      request.headers.get("x-request-id") ??
+      request.headers.get("cf-ray") ??
+      crypto.randomUUID(),
+  }),
+  extractWaitUntil: ({ ctx }) => ctx.waitUntil.bind(ctx),
+  name: "launch-mcp",
 });
 
 const httpOutcome = (status: number): McpWideEvent["http"]["outcome"] => {
@@ -583,60 +624,89 @@ const setResponseFields = <TConsumer extends object>(
   });
 };
 
-const monitorResponseStream = <TConsumer extends object>(
+// Hands the body on unchanged and finishes the event once, when it ends: read
+// to its last byte, failed, or cancelled by a client that went away. Whatever
+// the handler set while the body was streaming is on the event by then.
+const finishAfterStream = <TConsumer extends object>(
   response: Response,
-  log: McpRequestLogger<TConsumer>
+  log: McpRequestLogger<TConsumer>,
+  ctx: WorkerExecutionContext,
+  finish: FrameworkRequestHandle["finish"]
 ): Response => {
-  if (!isStreamingResponse(response) || !response.body) {
-    return response;
-  }
-
-  if (response.body.locked) {
-    log.setLevel("error");
-    log.set({ http: { stream: { outcome: "errored" } } });
-
+  if (!response.body) {
     return response;
   }
 
   const reader = response.body.getReader();
-  let settled = false;
+  let cancelled = false;
+  let release: () => void;
 
-  const settle = (outcome: StreamOutcome): void => {
-    if (settled) {
-      return;
-    }
+  // Keeps the invocation alive until the event is out, client or no client.
+  ctx.waitUntil(
+    // oxlint-disable-next-line promise/avoid-new -- settled from the stream's callbacks below; Promise.withResolvers is newer than this package's lib.
+    new Promise<void>((resolve) => {
+      release = resolve;
+    })
+  );
 
-    settled = true;
+  const end = async (outcome: StreamOutcome, error?: Error): Promise<void> => {
     log.set({ http: { stream: { outcome } } });
+
+    try {
+      await finish(
+        error ? { error, status: response.status } : { status: response.status }
+      );
+    } finally {
+      release();
+    }
   };
 
   const body = new ReadableStream<Uint8Array>({
     async cancel(reason) {
-      settle("cancelled");
+      // Cancelling also ends a read that `pull` is waiting on; from here the
+      // outcome is this callback's to record.
+      cancelled = true;
 
       try {
         await reader.cancel(reason);
       } catch {
-        log.set({ http: { stream: { outcome: "errored" } } });
-        throw new Error("Response stream cancellation failed");
+        const failure = new Error("Response stream cancellation failed");
+        await end("errored", failure);
+        throw failure;
       }
+
+      await end("cancelled");
     },
     async pull(controller) {
       try {
         const chunk = await reader.read();
 
-        if (chunk.done) {
-          settle("completed");
-          controller.close();
-
+        if (cancelled) {
           return;
         }
 
-        controller.enqueue(chunk.value);
+        if (!chunk.done) {
+          controller.enqueue(chunk.value);
+
+          return;
+        }
       } catch {
-        settle("errored");
-        controller.error(new Error("Response stream failed"));
+        if (cancelled) {
+          return;
+        }
+
+        const failure = new Error("Response stream failed");
+        const emitted = end("errored", failure);
+        controller.error(failure);
+        await emitted;
+
+        return;
       }
+
+      // Closed before anything is awaited, so a late cancel can't end it twice.
+      const emitted = end("completed");
+      controller.close();
+      await emitted;
     },
   });
 
@@ -654,13 +724,22 @@ export const withMcpRequestLog = <
   handler: McpRequestHandler<TConsumer, E>,
   options: McpLoggingOptions = {}
 ) => {
-  const evlogOptions: EvlogWorkersOptions = { redact: REDACTION };
+  const evlogOptions: BaseEvlogOptions = { redact: REDACTION };
 
   if (options.drain) {
     evlogOptions.drain = options.drain;
   }
 
-  return withEvlog<E>(async (request, env, ctx, logger) => {
+  const fetch = async (
+    request: Request,
+    env: E,
+    ctx: WorkerExecutionContext
+  ): Promise<Response> => {
+    const { finish, logger } = integration.start(
+      { ctx, request },
+      evlogOptions
+    );
+
     const untypedLogger: unknown = logger;
     // SAFETY: Evlog creates this request logger without runtime field metadata;
     // this wrapper owns every base field and the consumer type exists only at compile time.
@@ -691,23 +770,34 @@ export const withMcpRequestLog = <
       },
     });
 
-    try {
-      const response = await handler(request, env, ctx, log);
-      setResponseFields(response, log);
+    let response: Response;
 
-      return monitorResponseStream(response, log);
+    try {
+      response = await handler(request, env, ctx, log);
     } catch {
-      log.set({
-        http: {
-          outcome: "server_error",
-          status: 500,
-          stream: { outcome: "not_started" },
-        },
-        mcp: { outcome: "error" },
-      });
-      throw new Error("Unhandled request failure");
+      const failure = new Error("Unhandled request failure");
+      log.set({ mcp: { outcome: "error" } });
+      await finish({ error: failure });
+      throw failure;
     }
-  }, evlogOptions);
+
+    setResponseFields(response, log);
+
+    if (isStreamingResponse(response) && !response.body?.locked) {
+      return finishAfterStream(response, log, ctx, finish);
+    }
+
+    if (response.body?.locked) {
+      log.setLevel("error");
+      log.set({ http: { stream: { outcome: "errored" } } });
+    }
+
+    await finish({ status: response.status });
+
+    return response;
+  };
+
+  return { fetch };
 };
 
 export const opaqueSubject = async (value: string): Promise<string> => {

@@ -68,6 +68,8 @@ import type { ClientAppSupport, RuntimeStub, ToolDeps } from "./tools";
 
 // Access Managed OAuth owns client OAuth. Do not add workers-oauth-provider.
 
+const APP_ONLY_TOOL_NAMES = new Set<string | undefined>(APP_ONLY_TOOLS);
+
 const LOCAL_MCP_HOSTS = ["localhost", "127.0.0.1", "[::1]"];
 
 const APPROVAL_TOOL = "approval_page";
@@ -292,7 +294,7 @@ const readMcpRequest = async (
   const appToolCall = messages.some(
     (message) =>
       message.method === "tools/call" &&
-      APP_ONLY_TOOLS.some((name) => name === message.params?.name)
+      APP_ONLY_TOOL_NAMES.has(message.params?.name)
   );
 
   const stated = statedSupport(first);
@@ -845,19 +847,17 @@ const handleDecision = async (
   const submitted = csrfFieldSchema.safeParse(form?.get("csrf"));
   const preview = previewFieldSchema.safeParse(form?.get("preview"));
 
-  if (
-    !(
-      submitted.success &&
-      preview.success &&
-      (await verifyApprovalCsrfToken(
-        secret,
-        executionId,
-        deps.caller.subjectOpaque,
-        preview.data,
-        submitted.data
-      ))
-    )
-  ) {
+  if (!(
+    submitted.success &&
+    preview.success &&
+    (await verifyApprovalCsrfToken(
+      secret,
+      executionId,
+      deps.caller.subjectOpaque,
+      preview.data,
+      submitted.data
+    ))
+  )) {
     log.setLevel("warn");
     log.set({ mcp: { outcome: "error" } });
 

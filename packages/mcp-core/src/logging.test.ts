@@ -125,6 +125,69 @@ describe(withMcpRequestLog, () => {
     });
   });
 
+  it("keeps what a streamed page records after its head has gone", async () => {
+    const events: unknown[] = [];
+
+    const worker = withMcpRequestLog(
+      (_request, _env, _ctx, log) => {
+        let sent = false;
+
+        return new Response(
+          new ReadableStream({
+            pull(controller) {
+              if (sent) {
+                recordConsumerWrite(log, {
+                  approval: { outcome: "approved" },
+                  write: {
+                    action: "post.update",
+                    outcome: "success",
+                    target: "posts/7",
+                  },
+                });
+                controller.close();
+
+                return;
+              }
+
+              sent = true;
+              controller.enqueue(new TextEncoder().encode("<p>Applying</p>"));
+            },
+          }),
+          {
+            headers: {
+              "Content-Type": "text/html; charset=utf-8",
+              "Transfer-Encoding": "chunked",
+            },
+          }
+        );
+      },
+      {
+        drain: ({ event }) => {
+          events.push(event);
+        },
+      }
+    );
+
+    const response = await worker.fetch(
+      new Request("https://launch-mcp.example.com/mcp/approvals/exec_1", {
+        headers: { "cf-ray": "0123456789abcdef-EWR" },
+      }),
+      env,
+      { waitUntil: vi.fn<(promise: Promise<unknown>) => void>() }
+    );
+
+    expect(events).toHaveLength(0);
+
+    await expect(response.text()).resolves.toBe("<p>Applying</p>");
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      cfRay: "0123456789abcdef-EWR",
+      http: { status: 200, stream: { outcome: "completed" } },
+      requestId: "0123456789abcdef-EWR",
+      write: { action: "post.update", outcome: "success", target: "posts/7" },
+    });
+  });
+
   it("emits the final event once when a response stream is cancelled", async () => {
     const events: unknown[] = [];
 
