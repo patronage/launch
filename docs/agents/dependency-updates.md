@@ -26,6 +26,7 @@ A procedure an unattended agent can follow once a week to move Launch's npm and 
 | `@modelcontextprotocol/client`, `@modelcontextprotocol/server` (`packages/mcp-core`) | 2.4.0 | `agents` 0.34.1 pins them exactly (`pnpm peers check`). Bump them only together with `agents`, whose 0.x minors are majors. | An `agents` upgrade in its own PR moves the pins. Match them. |
 | `packageManager` pnpm | 12.21.0 | See Rules. | A PR that also reruns `builds:configure` for each app. |
 | `evlog` (`packages/logging`, `packages/mcp-core`, `packages/mcp-wordpress`) | 2.39.0 | From 2.40.0 `withEvlog` no longer waits for a chunked HTML body to finish before it emits the wide event, so the MCP approval page's event goes out before the write receipt is set and loses `write` (3 `gateway-worker.test.ts` approval tests fail). | mcp-core records the receipt before the response returns, or evlog defers chunked HTML again. |
+| `vinkla/extended-acf` (both WordPress installs) | 14.6.2 | 15.x needs PHP 8.4. The installs pin Composer's platform to PHP 8.3, and Composer's platform check stops the site on an older PHP than the pin. | The CMS server and the local Docker images run PHP 8.4. Raise the pin, the images and the package together. |
 
 ## 1. Set up
 

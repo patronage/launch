@@ -137,20 +137,20 @@ type DefaultTemplate implements ContentTemplate {
 
 "A Field Group managed by ACF"
 interface AcfFieldGroup {
-  "The name of the field group"
-  fieldGroupName: String @deprecated(reason: "Use __typename instead")
+  "The name of the GraphQL Type that represents this field group"
+  fieldGroupName: String
 }
 
 "Fields associated with an ACF Field Group"
 interface AcfFieldGroupFields {
-  "The name of the field group"
-  fieldGroupName: String @deprecated(reason: "Use __typename instead")
+  "The name of the GraphQL Type that represents this field group"
+  fieldGroupName: String
 }
 
 "Interface representing fields of the ACF &quot;HeroLinks&quot; Field Group"
 interface HeroLinks_Fields implements AcfFieldGroup & AcfFieldGroupFields {
-  "The name of the field group"
-  fieldGroupName: String @deprecated(reason: "Use __typename instead")
+  "The name of the GraphQL Type that represents this field group"
+  fieldGroupName: String
 
   "Field of the &quot;link&quot; Field Type added to the schema as part of the &quot;HeroLinks&quot; Field Group"
   link: AcfLink
@@ -175,8 +175,8 @@ type AcfLink {
 type HeroLinks implements HeroLinks_Fields &
   AcfFieldGroup &
   AcfFieldGroupFields {
-  "The name of the field group"
-  fieldGroupName: String @deprecated(reason: "Use __typename instead")
+  "The name of the GraphQL Type that represents this field group"
+  fieldGroupName: String
 
   "Field of the &quot;link&quot; Field Type added to the schema as part of the &quot;HeroLinks&quot; Field Group"
   link: AcfLink
@@ -202,8 +202,8 @@ type Hero implements Hero_Fields & AcfFieldGroup & AcfFieldGroupFields {
   "Field of the &quot;text&quot; Field Type added to the schema as part of the &quot;Hero&quot; Field Group"
   eyebrow: String
 
-  "The name of the field group"
-  fieldGroupName: String @deprecated(reason: "Use __typename instead")
+  "The name of the GraphQL Type that represents this field group"
+  fieldGroupName: String
 
   "Field of the &quot;image&quot; Field Type added to the schema as part of the &quot;Hero&quot; Field Group"
   image: AcfMediaItemConnectionEdge
@@ -2554,7 +2554,7 @@ type User implements Node &
 
 "Arguments for filtering the UserToCommentConnection connection"
 input UserToCommentConnectionWhereArgs {
-  "Comment author email address."
+  "Comment author email address. Only users who can moderate comments can filter by this; for other users it matches no comments."
   authorEmail: String
 
   "Array of author IDs to include comments for."
@@ -2572,10 +2572,10 @@ input UserToCommentConnectionWhereArgs {
   "Array of IDs of users whose unapproved comments will be returned by the query regardless of status."
   commentNotIn: [ID]
 
-  "Include comments of a given type."
+  "Include comments of a given type. Notes are only returned to users who can edit them."
   commentType: String
 
-  "Include comments from a given array of comment types."
+  "Include comments from a given array of comment types. Notes are only returned to users who can edit them."
   commentTypeIn: [String]
 
   "Exclude comments from a given array of comment types."
@@ -2590,10 +2590,10 @@ input UserToCommentConnectionWhereArgs {
   "Array of author IDs *not* to retrieve comments for."
   contentAuthorNotIn: [ID]
 
-  "Limit results to those affiliated with a given content object ID."
+  "Limit results to those affiliated with a given content object ID. For users who cannot moderate comments, content they cannot see matches no comments."
   contentId: ID
 
-  "Array of content object IDs to include affiliated comments for."
+  "Array of content object IDs to include affiliated comments for. For users who cannot moderate comments, content they cannot see is ignored."
   contentIdIn: [ID]
 
   "Array of content object IDs to exclude affiliated comments for."
@@ -2605,7 +2605,7 @@ input UserToCommentConnectionWhereArgs {
   "Content Object parent ID to retrieve affiliated comments for."
   contentParent: Int
 
-  "Array of content object statuses to retrieve affiliated comments for. Pass 'any' to match any value."
+  "Array of content object statuses to retrieve affiliated comments for. Users who cannot moderate comments can only filter by published statuses: other statuses are ignored, and when none remain no comments are returned."
   contentStatus: [PostStatusEnum]
 
   "Content object type or array of types to retrieve affiliated comments for. Pass 'any' to match any value."
@@ -2620,7 +2620,7 @@ input UserToCommentConnectionWhereArgs {
   "The cardinality of the order of the connection"
   order: OrderEnum
 
-  "Field to order the comments by."
+  "Field to order the comments by. Ordering by the author email, the author IP address or the user agent requires permission to moderate comments; for other users, comments are ordered by date instead."
   orderby: CommentsConnectionOrderbyEnum
 
   "Parent ID of comment to retrieve children of."
@@ -2632,16 +2632,16 @@ input UserToCommentConnectionWhereArgs {
   "Array of parent IDs of comments *not* to retrieve children for."
   parentNotIn: [ID]
 
-  "Search term(s) to retrieve matching comments for."
+  "Search term(s) to retrieve matching comments for. For users who cannot moderate comments, only the comment content and the author name and URL are searched."
   search: String
 
-  "Comment status to limit results by."
+  "Comment status to limit results by. Users who cannot moderate comments can only filter by approved comments."
   status: String
     @deprecated(
       reason: "Deprecated in favor of statusIn which accepts a list of one or more CommentStatusEnum values instead of a string"
     )
 
-  "One or more Comment Statuses to limit results by"
+  "One or more Comment Statuses to limit results by. Users who cannot moderate comments can only filter by APPROVE: other statuses are ignored, and when none remain no comments are returned."
   statusIn: [CommentStatusEnum]
 
   "Include comments for a specific user ID."
@@ -2650,7 +2650,7 @@ input UserToCommentConnectionWhereArgs {
 
 "Sorting attributes for comment collections. Specifies which comment property determines the order of results."
 enum CommentsConnectionOrderbyEnum {
-  "Order by browser user agent of the commenter."
+  "Order by browser user agent of the commenter. Requires permission to moderate comments; for other users, comments are ordered by date instead."
   COMMENT_AGENT
 
   "Order by approval status of the comment."
@@ -2659,10 +2659,10 @@ enum CommentsConnectionOrderbyEnum {
   "Order by name of the comment author."
   COMMENT_AUTHOR
 
-  "Order by e-mail of the comment author."
+  "Order by e-mail of the comment author. Requires permission to moderate comments; for other users, comments are ordered by date instead."
   COMMENT_AUTHOR_EMAIL
 
-  "Order by IP address of the comment author."
+  "Order by IP address of the comment author. Requires permission to moderate comments; for other users, comments are ordered by date instead."
   COMMENT_AUTHOR_IP
 
   "Order by URL address of the comment author."
@@ -2909,7 +2909,7 @@ enum PostObjectFieldFormatEnum {
 
 "Arguments for filtering the CommentToParentCommentConnection connection"
 input CommentToParentCommentConnectionWhereArgs {
-  "Comment author email address."
+  "Comment author email address. Only users who can moderate comments can filter by this; for other users it matches no comments."
   authorEmail: String
 
   "Array of author IDs to include comments for."
@@ -2927,10 +2927,10 @@ input CommentToParentCommentConnectionWhereArgs {
   "Array of IDs of users whose unapproved comments will be returned by the query regardless of status."
   commentNotIn: [ID]
 
-  "Include comments of a given type."
+  "Include comments of a given type. Notes are only returned to users who can edit them."
   commentType: String
 
-  "Include comments from a given array of comment types."
+  "Include comments from a given array of comment types. Notes are only returned to users who can edit them."
   commentTypeIn: [String]
 
   "Exclude comments from a given array of comment types."
@@ -2945,10 +2945,10 @@ input CommentToParentCommentConnectionWhereArgs {
   "Array of author IDs *not* to retrieve comments for."
   contentAuthorNotIn: [ID]
 
-  "Limit results to those affiliated with a given content object ID."
+  "Limit results to those affiliated with a given content object ID. For users who cannot moderate comments, content they cannot see matches no comments."
   contentId: ID
 
-  "Array of content object IDs to include affiliated comments for."
+  "Array of content object IDs to include affiliated comments for. For users who cannot moderate comments, content they cannot see is ignored."
   contentIdIn: [ID]
 
   "Array of content object IDs to exclude affiliated comments for."
@@ -2960,7 +2960,7 @@ input CommentToParentCommentConnectionWhereArgs {
   "Content Object parent ID to retrieve affiliated comments for."
   contentParent: Int
 
-  "Array of content object statuses to retrieve affiliated comments for. Pass 'any' to match any value."
+  "Array of content object statuses to retrieve affiliated comments for. Users who cannot moderate comments can only filter by published statuses: other statuses are ignored, and when none remain no comments are returned."
   contentStatus: [PostStatusEnum]
 
   "Content object type or array of types to retrieve affiliated comments for. Pass 'any' to match any value."
@@ -2975,7 +2975,7 @@ input CommentToParentCommentConnectionWhereArgs {
   "The cardinality of the order of the connection"
   order: OrderEnum
 
-  "Field to order the comments by."
+  "Field to order the comments by. Ordering by the author email, the author IP address or the user agent requires permission to moderate comments; for other users, comments are ordered by date instead."
   orderby: CommentsConnectionOrderbyEnum
 
   "Parent ID of comment to retrieve children of."
@@ -2987,16 +2987,16 @@ input CommentToParentCommentConnectionWhereArgs {
   "Array of parent IDs of comments *not* to retrieve children for."
   parentNotIn: [ID]
 
-  "Search term(s) to retrieve matching comments for."
+  "Search term(s) to retrieve matching comments for. For users who cannot moderate comments, only the comment content and the author name and URL are searched."
   search: String
 
-  "Comment status to limit results by."
+  "Comment status to limit results by. Users who cannot moderate comments can only filter by approved comments."
   status: String
     @deprecated(
       reason: "Deprecated in favor of statusIn which accepts a list of one or more CommentStatusEnum values instead of a string"
     )
 
-  "One or more Comment Statuses to limit results by"
+  "One or more Comment Statuses to limit results by. Users who cannot moderate comments can only filter by APPROVE: other statuses are ignored, and when none remain no comments are returned."
   statusIn: [CommentStatusEnum]
 
   "Include comments for a specific user ID."
@@ -3016,7 +3016,7 @@ type CommentToParentCommentConnectionEdge implements OneToOneConnection &
 
 "Arguments for filtering the CommentToCommentConnection connection"
 input CommentToCommentConnectionWhereArgs {
-  "Comment author email address."
+  "Comment author email address. Only users who can moderate comments can filter by this; for other users it matches no comments."
   authorEmail: String
 
   "Array of author IDs to include comments for."
@@ -3034,10 +3034,10 @@ input CommentToCommentConnectionWhereArgs {
   "Array of IDs of users whose unapproved comments will be returned by the query regardless of status."
   commentNotIn: [ID]
 
-  "Include comments of a given type."
+  "Include comments of a given type. Notes are only returned to users who can edit them."
   commentType: String
 
-  "Include comments from a given array of comment types."
+  "Include comments from a given array of comment types. Notes are only returned to users who can edit them."
   commentTypeIn: [String]
 
   "Exclude comments from a given array of comment types."
@@ -3052,10 +3052,10 @@ input CommentToCommentConnectionWhereArgs {
   "Array of author IDs *not* to retrieve comments for."
   contentAuthorNotIn: [ID]
 
-  "Limit results to those affiliated with a given content object ID."
+  "Limit results to those affiliated with a given content object ID. For users who cannot moderate comments, content they cannot see matches no comments."
   contentId: ID
 
-  "Array of content object IDs to include affiliated comments for."
+  "Array of content object IDs to include affiliated comments for. For users who cannot moderate comments, content they cannot see is ignored."
   contentIdIn: [ID]
 
   "Array of content object IDs to exclude affiliated comments for."
@@ -3067,7 +3067,7 @@ input CommentToCommentConnectionWhereArgs {
   "Content Object parent ID to retrieve affiliated comments for."
   contentParent: Int
 
-  "Array of content object statuses to retrieve affiliated comments for. Pass 'any' to match any value."
+  "Array of content object statuses to retrieve affiliated comments for. Users who cannot moderate comments can only filter by published statuses: other statuses are ignored, and when none remain no comments are returned."
   contentStatus: [PostStatusEnum]
 
   "Content object type or array of types to retrieve affiliated comments for. Pass 'any' to match any value."
@@ -3082,7 +3082,7 @@ input CommentToCommentConnectionWhereArgs {
   "The cardinality of the order of the connection"
   order: OrderEnum
 
-  "Field to order the comments by."
+  "Field to order the comments by. Ordering by the author email, the author IP address or the user agent requires permission to moderate comments; for other users, comments are ordered by date instead."
   orderby: CommentsConnectionOrderbyEnum
 
   "Parent ID of comment to retrieve children of."
@@ -3094,16 +3094,16 @@ input CommentToCommentConnectionWhereArgs {
   "Array of parent IDs of comments *not* to retrieve children for."
   parentNotIn: [ID]
 
-  "Search term(s) to retrieve matching comments for."
+  "Search term(s) to retrieve matching comments for. For users who cannot moderate comments, only the comment content and the author name and URL are searched."
   search: String
 
-  "Comment status to limit results by."
+  "Comment status to limit results by. Users who cannot moderate comments can only filter by approved comments."
   status: String
     @deprecated(
       reason: "Deprecated in favor of statusIn which accepts a list of one or more CommentStatusEnum values instead of a string"
     )
 
-  "One or more Comment Statuses to limit results by"
+  "One or more Comment Statuses to limit results by. Users who cannot moderate comments can only filter by APPROVE: other statuses are ignored, and when none remain no comments are returned."
   statusIn: [CommentStatusEnum]
 
   "Include comments for a specific user ID."
@@ -4480,8 +4480,8 @@ interface MenuItemLinkable implements Node &
 type PageBuilder implements PageBuilder_Fields &
   AcfFieldGroup &
   AcfFieldGroupFields {
-  "The name of the field group"
-  fieldGroupName: String @deprecated(reason: "Use __typename instead")
+  "The name of the GraphQL Type that represents this field group"
+  fieldGroupName: String
 
   "Field of the &quot;flexible_content&quot; Field Type added to the schema as part of the &quot;PageBuilder&quot; Field Group"
   sections: [PageBuilderSections_Layout]
@@ -4489,7 +4489,7 @@ type PageBuilder implements PageBuilder_Fields &
 
 "Arguments for filtering the PageToCommentConnection connection"
 input PageToCommentConnectionWhereArgs {
-  "Comment author email address."
+  "Comment author email address. Only users who can moderate comments can filter by this; for other users it matches no comments."
   authorEmail: String
 
   "Array of author IDs to include comments for."
@@ -4507,10 +4507,10 @@ input PageToCommentConnectionWhereArgs {
   "Array of IDs of users whose unapproved comments will be returned by the query regardless of status."
   commentNotIn: [ID]
 
-  "Include comments of a given type."
+  "Include comments of a given type. Notes are only returned to users who can edit them."
   commentType: String
 
-  "Include comments from a given array of comment types."
+  "Include comments from a given array of comment types. Notes are only returned to users who can edit them."
   commentTypeIn: [String]
 
   "Exclude comments from a given array of comment types."
@@ -4525,10 +4525,10 @@ input PageToCommentConnectionWhereArgs {
   "Array of author IDs *not* to retrieve comments for."
   contentAuthorNotIn: [ID]
 
-  "Limit results to those affiliated with a given content object ID."
+  "Limit results to those affiliated with a given content object ID. For users who cannot moderate comments, content they cannot see matches no comments."
   contentId: ID
 
-  "Array of content object IDs to include affiliated comments for."
+  "Array of content object IDs to include affiliated comments for. For users who cannot moderate comments, content they cannot see is ignored."
   contentIdIn: [ID]
 
   "Array of content object IDs to exclude affiliated comments for."
@@ -4540,7 +4540,7 @@ input PageToCommentConnectionWhereArgs {
   "Content Object parent ID to retrieve affiliated comments for."
   contentParent: Int
 
-  "Array of content object statuses to retrieve affiliated comments for. Pass 'any' to match any value."
+  "Array of content object statuses to retrieve affiliated comments for. Users who cannot moderate comments can only filter by published statuses: other statuses are ignored, and when none remain no comments are returned."
   contentStatus: [PostStatusEnum]
 
   "Content object type or array of types to retrieve affiliated comments for. Pass 'any' to match any value."
@@ -4555,7 +4555,7 @@ input PageToCommentConnectionWhereArgs {
   "The cardinality of the order of the connection"
   order: OrderEnum
 
-  "Field to order the comments by."
+  "Field to order the comments by. Ordering by the author email, the author IP address or the user agent requires permission to moderate comments; for other users, comments are ordered by date instead."
   orderby: CommentsConnectionOrderbyEnum
 
   "Parent ID of comment to retrieve children of."
@@ -4567,16 +4567,16 @@ input PageToCommentConnectionWhereArgs {
   "Array of parent IDs of comments *not* to retrieve children for."
   parentNotIn: [ID]
 
-  "Search term(s) to retrieve matching comments for."
+  "Search term(s) to retrieve matching comments for. For users who cannot moderate comments, only the comment content and the author name and URL are searched."
   search: String
 
-  "Comment status to limit results by."
+  "Comment status to limit results by. Users who cannot moderate comments can only filter by approved comments."
   status: String
     @deprecated(
       reason: "Deprecated in favor of statusIn which accepts a list of one or more CommentStatusEnum values instead of a string"
     )
 
-  "One or more Comment Statuses to limit results by"
+  "One or more Comment Statuses to limit results by. Users who cannot moderate comments can only filter by APPROVE: other statuses are ignored, and when none remain no comments are returned."
   statusIn: [CommentStatusEnum]
 
   "Include comments for a specific user ID."
@@ -6205,7 +6205,7 @@ type PostToCategoryConnectionPageInfo implements CategoryConnectionPageInfo &
 
 "Arguments for filtering the PostToCommentConnection connection"
 input PostToCommentConnectionWhereArgs {
-  "Comment author email address."
+  "Comment author email address. Only users who can moderate comments can filter by this; for other users it matches no comments."
   authorEmail: String
 
   "Array of author IDs to include comments for."
@@ -6223,10 +6223,10 @@ input PostToCommentConnectionWhereArgs {
   "Array of IDs of users whose unapproved comments will be returned by the query regardless of status."
   commentNotIn: [ID]
 
-  "Include comments of a given type."
+  "Include comments of a given type. Notes are only returned to users who can edit them."
   commentType: String
 
-  "Include comments from a given array of comment types."
+  "Include comments from a given array of comment types. Notes are only returned to users who can edit them."
   commentTypeIn: [String]
 
   "Exclude comments from a given array of comment types."
@@ -6241,10 +6241,10 @@ input PostToCommentConnectionWhereArgs {
   "Array of author IDs *not* to retrieve comments for."
   contentAuthorNotIn: [ID]
 
-  "Limit results to those affiliated with a given content object ID."
+  "Limit results to those affiliated with a given content object ID. For users who cannot moderate comments, content they cannot see matches no comments."
   contentId: ID
 
-  "Array of content object IDs to include affiliated comments for."
+  "Array of content object IDs to include affiliated comments for. For users who cannot moderate comments, content they cannot see is ignored."
   contentIdIn: [ID]
 
   "Array of content object IDs to exclude affiliated comments for."
@@ -6256,7 +6256,7 @@ input PostToCommentConnectionWhereArgs {
   "Content Object parent ID to retrieve affiliated comments for."
   contentParent: Int
 
-  "Array of content object statuses to retrieve affiliated comments for. Pass 'any' to match any value."
+  "Array of content object statuses to retrieve affiliated comments for. Users who cannot moderate comments can only filter by published statuses: other statuses are ignored, and when none remain no comments are returned."
   contentStatus: [PostStatusEnum]
 
   "Content object type or array of types to retrieve affiliated comments for. Pass 'any' to match any value."
@@ -6271,7 +6271,7 @@ input PostToCommentConnectionWhereArgs {
   "The cardinality of the order of the connection"
   order: OrderEnum
 
-  "Field to order the comments by."
+  "Field to order the comments by. Ordering by the author email, the author IP address or the user agent requires permission to moderate comments; for other users, comments are ordered by date instead."
   orderby: CommentsConnectionOrderbyEnum
 
   "Parent ID of comment to retrieve children of."
@@ -6283,16 +6283,16 @@ input PostToCommentConnectionWhereArgs {
   "Array of parent IDs of comments *not* to retrieve children for."
   parentNotIn: [ID]
 
-  "Search term(s) to retrieve matching comments for."
+  "Search term(s) to retrieve matching comments for. For users who cannot moderate comments, only the comment content and the author name and URL are searched."
   search: String
 
-  "Comment status to limit results by."
+  "Comment status to limit results by. Users who cannot moderate comments can only filter by approved comments."
   status: String
     @deprecated(
       reason: "Deprecated in favor of statusIn which accepts a list of one or more CommentStatusEnum values instead of a string"
     )
 
-  "One or more Comment Statuses to limit results by"
+  "One or more Comment Statuses to limit results by. Users who cannot moderate comments can only filter by APPROVE: other statuses are ignored, and when none remain no comments are returned."
   statusIn: [CommentStatusEnum]
 
   "Include comments for a specific user ID."
@@ -7921,7 +7921,7 @@ type UserToUserRoleConnectionPageInfo implements UserRoleConnectionPageInfo &
 
 "Arguments for filtering the MediaItemToCommentConnection connection"
 input MediaItemToCommentConnectionWhereArgs {
-  "Comment author email address."
+  "Comment author email address. Only users who can moderate comments can filter by this; for other users it matches no comments."
   authorEmail: String
 
   "Array of author IDs to include comments for."
@@ -7939,10 +7939,10 @@ input MediaItemToCommentConnectionWhereArgs {
   "Array of IDs of users whose unapproved comments will be returned by the query regardless of status."
   commentNotIn: [ID]
 
-  "Include comments of a given type."
+  "Include comments of a given type. Notes are only returned to users who can edit them."
   commentType: String
 
-  "Include comments from a given array of comment types."
+  "Include comments from a given array of comment types. Notes are only returned to users who can edit them."
   commentTypeIn: [String]
 
   "Exclude comments from a given array of comment types."
@@ -7957,10 +7957,10 @@ input MediaItemToCommentConnectionWhereArgs {
   "Array of author IDs *not* to retrieve comments for."
   contentAuthorNotIn: [ID]
 
-  "Limit results to those affiliated with a given content object ID."
+  "Limit results to those affiliated with a given content object ID. For users who cannot moderate comments, content they cannot see matches no comments."
   contentId: ID
 
-  "Array of content object IDs to include affiliated comments for."
+  "Array of content object IDs to include affiliated comments for. For users who cannot moderate comments, content they cannot see is ignored."
   contentIdIn: [ID]
 
   "Array of content object IDs to exclude affiliated comments for."
@@ -7972,7 +7972,7 @@ input MediaItemToCommentConnectionWhereArgs {
   "Content Object parent ID to retrieve affiliated comments for."
   contentParent: Int
 
-  "Array of content object statuses to retrieve affiliated comments for. Pass 'any' to match any value."
+  "Array of content object statuses to retrieve affiliated comments for. Users who cannot moderate comments can only filter by published statuses: other statuses are ignored, and when none remain no comments are returned."
   contentStatus: [PostStatusEnum]
 
   "Content object type or array of types to retrieve affiliated comments for. Pass 'any' to match any value."
@@ -7987,7 +7987,7 @@ input MediaItemToCommentConnectionWhereArgs {
   "The cardinality of the order of the connection"
   order: OrderEnum
 
-  "Field to order the comments by."
+  "Field to order the comments by. Ordering by the author email, the author IP address or the user agent requires permission to moderate comments; for other users, comments are ordered by date instead."
   orderby: CommentsConnectionOrderbyEnum
 
   "Parent ID of comment to retrieve children of."
@@ -7999,16 +7999,16 @@ input MediaItemToCommentConnectionWhereArgs {
   "Array of parent IDs of comments *not* to retrieve children for."
   parentNotIn: [ID]
 
-  "Search term(s) to retrieve matching comments for."
+  "Search term(s) to retrieve matching comments for. For users who cannot moderate comments, only the comment content and the author name and URL are searched."
   search: String
 
-  "Comment status to limit results by."
+  "Comment status to limit results by. Users who cannot moderate comments can only filter by approved comments."
   status: String
     @deprecated(
       reason: "Deprecated in favor of statusIn which accepts a list of one or more CommentStatusEnum values instead of a string"
     )
 
-  "One or more Comment Statuses to limit results by"
+  "One or more Comment Statuses to limit results by. Users who cannot moderate comments can only filter by APPROVE: other statuses are ignored, and when none remain no comments are returned."
   statusIn: [CommentStatusEnum]
 
   "Include comments for a specific user ID."
@@ -8178,8 +8178,8 @@ interface Hero_Fields implements AcfFieldGroup & AcfFieldGroupFields {
   "Field of the &quot;text&quot; Field Type added to the schema as part of the &quot;Hero&quot; Field Group"
   eyebrow: String
 
-  "The name of the field group"
-  fieldGroupName: String @deprecated(reason: "Use __typename instead")
+  "The name of the GraphQL Type that represents this field group"
+  fieldGroupName: String
 
   "Field of the &quot;image&quot; Field Type added to the schema as part of the &quot;Hero&quot; Field Group"
   image: AcfMediaItemConnectionEdge
@@ -8212,8 +8212,8 @@ interface PageBuilderSectionsSectionOptions_Fields implements AcfFieldGroup &
   "Links to this section as #anchor. Turned into lowercase words joined by hyphens."
   anchor: String
 
-  "The name of the field group"
-  fieldGroupName: String @deprecated(reason: "Use __typename instead")
+  "The name of the GraphQL Type that represents this field group"
+  fieldGroupName: String
 
   "Kept in the editor and in previews, left off the published page."
   hidden: Boolean
@@ -8238,8 +8238,8 @@ type PageBuilderSectionsSectionOptions implements PageBuilderSectionsSectionOpti
   "Links to this section as #anchor. Turned into lowercase words joined by hyphens."
   anchor: String
 
-  "The name of the field group"
-  fieldGroupName: String @deprecated(reason: "Use __typename instead")
+  "The name of the GraphQL Type that represents this field group"
+  fieldGroupName: String
 
   "Kept in the editor and in previews, left off the published page."
   hidden: Boolean
@@ -8260,8 +8260,8 @@ type PageBuilderSectionsSectionOptions implements PageBuilderSectionsSectionOpti
 "Interface representing fields of the ACF &quot;PageBuilderSectionsLinks&quot; Field Group"
 interface PageBuilderSectionsLinks_Fields implements AcfFieldGroup &
   AcfFieldGroupFields {
-  "The name of the field group"
-  fieldGroupName: String @deprecated(reason: "Use __typename instead")
+  "The name of the GraphQL Type that represents this field group"
+  fieldGroupName: String
 
   "Field of the &quot;link&quot; Field Type added to the schema as part of the &quot;PageBuilderSectionsLinks&quot; Field Group"
   link: AcfLink
@@ -8274,8 +8274,8 @@ interface PageBuilderSectionsLinks_Fields implements AcfFieldGroup &
 type PageBuilderSectionsLinks implements PageBuilderSectionsLinks_Fields &
   AcfFieldGroup &
   AcfFieldGroupFields {
-  "The name of the field group"
-  fieldGroupName: String @deprecated(reason: "Use __typename instead")
+  "The name of the GraphQL Type that represents this field group"
+  fieldGroupName: String
 
   "Field of the &quot;link&quot; Field Type added to the schema as part of the &quot;PageBuilderSectionsLinks&quot; Field Group"
   link: AcfLink
@@ -8297,8 +8297,8 @@ interface PageBuilderSectionsContentLayout_Fields implements PageBuilderSections
   "Field of the &quot;text&quot; Field Type added to the schema as part of the &quot;PageBuilderSectionsContentLayout&quot; Field Group"
   eyebrow: String
 
-  "The name of the field group"
-  fieldGroupName: String @deprecated(reason: "Use __typename instead")
+  "The name of the GraphQL Type that represents this field group"
+  fieldGroupName: String
 
   "Field of the &quot;text&quot; Field Type added to the schema as part of the &quot;PageBuilderSectionsContentLayout&quot; Field Group"
   heading: String
@@ -8324,8 +8324,8 @@ type PageBuilderSectionsContentLayout implements PageBuilderSectionsContentLayou
   "Field of the &quot;text&quot; Field Type added to the schema as part of the &quot;PageBuilderSectionsContentLayout&quot; Field Group"
   eyebrow: String
 
-  "The name of the field group"
-  fieldGroupName: String @deprecated(reason: "Use __typename instead")
+  "The name of the GraphQL Type that represents this field group"
+  fieldGroupName: String
 
   "Field of the &quot;text&quot; Field Type added to the schema as part of the &quot;PageBuilderSectionsContentLayout&quot; Field Group"
   heading: String
@@ -8347,8 +8347,8 @@ interface PageBuilderSectionsContentMediaLayout_Fields implements PageBuilderSec
   "Field of the &quot;text&quot; Field Type added to the schema as part of the &quot;PageBuilderSectionsContentMediaLayout&quot; Field Group"
   eyebrow: String
 
-  "The name of the field group"
-  fieldGroupName: String @deprecated(reason: "Use __typename instead")
+  "The name of the GraphQL Type that represents this field group"
+  fieldGroupName: String
 
   "Field of the &quot;text&quot; Field Type added to the schema as part of the &quot;PageBuilderSectionsContentMediaLayout&quot; Field Group"
   heading: String
@@ -8377,8 +8377,8 @@ type PageBuilderSectionsContentMediaLayout implements PageBuilderSectionsContent
   "Field of the &quot;text&quot; Field Type added to the schema as part of the &quot;PageBuilderSectionsContentMediaLayout&quot; Field Group"
   eyebrow: String
 
-  "The name of the field group"
-  fieldGroupName: String @deprecated(reason: "Use __typename instead")
+  "The name of the GraphQL Type that represents this field group"
+  fieldGroupName: String
 
   "Field of the &quot;text&quot; Field Type added to the schema as part of the &quot;PageBuilderSectionsContentMediaLayout&quot; Field Group"
   heading: String
@@ -8400,8 +8400,8 @@ type PageBuilderSectionsContentMediaLayout implements PageBuilderSectionsContent
 interface PageBuilderSectionsMediaLayout_Fields implements PageBuilderSections_Layout &
   AcfFieldGroup &
   AcfFieldGroupFields {
-  "The name of the field group"
-  fieldGroupName: String @deprecated(reason: "Use __typename instead")
+  "The name of the GraphQL Type that represents this field group"
+  fieldGroupName: String
 
   "The image caption, if any, is shown under it."
   media: AcfMediaItemConnectionEdge
@@ -8415,8 +8415,8 @@ type PageBuilderSectionsMediaLayout implements PageBuilderSectionsMediaLayout_Fi
   PageBuilderSections_Layout &
   AcfFieldGroup &
   AcfFieldGroupFields {
-  "The name of the field group"
-  fieldGroupName: String @deprecated(reason: "Use __typename instead")
+  "The name of the GraphQL Type that represents this field group"
+  fieldGroupName: String
 
   "The image caption, if any, is shown under it."
   media: AcfMediaItemConnectionEdge
@@ -8428,8 +8428,8 @@ type PageBuilderSectionsMediaLayout implements PageBuilderSectionsMediaLayout_Fi
 "Interface representing fields of the ACF &quot;PageBuilderSectionsCards&quot; Field Group"
 interface PageBuilderSectionsCards_Fields implements AcfFieldGroup &
   AcfFieldGroupFields {
-  "The name of the field group"
-  fieldGroupName: String @deprecated(reason: "Use __typename instead")
+  "The name of the GraphQL Type that represents this field group"
+  fieldGroupName: String
 
   "Field of the &quot;image&quot; Field Type added to the schema as part of the &quot;PageBuilderSectionsCards&quot; Field Group"
   image: AcfMediaItemConnectionEdge
@@ -8448,8 +8448,8 @@ interface PageBuilderSectionsCards_Fields implements AcfFieldGroup &
 type PageBuilderSectionsCards implements PageBuilderSectionsCards_Fields &
   AcfFieldGroup &
   AcfFieldGroupFields {
-  "The name of the field group"
-  fieldGroupName: String @deprecated(reason: "Use __typename instead")
+  "The name of the GraphQL Type that represents this field group"
+  fieldGroupName: String
 
   "Field of the &quot;image&quot; Field Type added to the schema as part of the &quot;PageBuilderSectionsCards&quot; Field Group"
   image: AcfMediaItemConnectionEdge
@@ -8474,8 +8474,8 @@ interface PageBuilderSectionsCardGridLayout_Fields implements PageBuilderSection
   "Field of the &quot;button_group&quot; Field Type added to the schema as part of the &quot;PageBuilderSectionsCardGridLayout&quot; Field Group"
   columns: String
 
-  "The name of the field group"
-  fieldGroupName: String @deprecated(reason: "Use __typename instead")
+  "The name of the GraphQL Type that represents this field group"
+  fieldGroupName: String
 
   "Field of the &quot;text&quot; Field Type added to the schema as part of the &quot;PageBuilderSectionsCardGridLayout&quot; Field Group"
   heading: String
@@ -8495,8 +8495,8 @@ type PageBuilderSectionsCardGridLayout implements PageBuilderSectionsCardGridLay
   "Field of the &quot;button_group&quot; Field Type added to the schema as part of the &quot;PageBuilderSectionsCardGridLayout&quot; Field Group"
   columns: String
 
-  "The name of the field group"
-  fieldGroupName: String @deprecated(reason: "Use __typename instead")
+  "The name of the GraphQL Type that represents this field group"
+  fieldGroupName: String
 
   "Field of the &quot;text&quot; Field Type added to the schema as part of the &quot;PageBuilderSectionsCardGridLayout&quot; Field Group"
   heading: String
@@ -8512,8 +8512,8 @@ interface PageBuilderSectionsBlockquoteLayout_Fields implements PageBuilderSecti
   "Field of the &quot;text&quot; Field Type added to the schema as part of the &quot;PageBuilderSectionsBlockquoteLayout&quot; Field Group"
   attribution: String
 
-  "The name of the field group"
-  fieldGroupName: String @deprecated(reason: "Use __typename instead")
+  "The name of the GraphQL Type that represents this field group"
+  fieldGroupName: String
 
   "Field of the &quot;image&quot; Field Type added to the schema as part of the &quot;PageBuilderSectionsBlockquoteLayout&quot; Field Group"
   image: AcfMediaItemConnectionEdge
@@ -8536,8 +8536,8 @@ type PageBuilderSectionsBlockquoteLayout implements PageBuilderSectionsBlockquot
   "Field of the &quot;text&quot; Field Type added to the schema as part of the &quot;PageBuilderSectionsBlockquoteLayout&quot; Field Group"
   attribution: String
 
-  "The name of the field group"
-  fieldGroupName: String @deprecated(reason: "Use __typename instead")
+  "The name of the GraphQL Type that represents this field group"
+  fieldGroupName: String
 
   "Field of the &quot;image&quot; Field Type added to the schema as part of the &quot;PageBuilderSectionsBlockquoteLayout&quot; Field Group"
   image: AcfMediaItemConnectionEdge
@@ -8559,8 +8559,8 @@ interface PageBuilderSectionsCallToActionLayout_Fields implements PageBuilderSec
   "Add blocks with shortcodes: [launch&lt;em&gt;button url=&quot;/apply&quot; label=&quot;Apply&quot; variant=&quot;primary&quot;], [launch&lt;/em&gt;image id=&quot;12&quot;], [launch&lt;em&gt;pullquote attribution=&quot;Name&quot;]Quote[/launch&lt;/em&gt;pullquote], [launch_embed url=&quot;https://www.youtube.com/watch?v=…&quot;]."
   body: String
 
-  "The name of the field group"
-  fieldGroupName: String @deprecated(reason: "Use __typename instead")
+  "The name of the GraphQL Type that represents this field group"
+  fieldGroupName: String
 
   "Field of the &quot;text&quot; Field Type added to the schema as part of the &quot;PageBuilderSectionsCallToActionLayout&quot; Field Group"
   heading: String
@@ -8580,8 +8580,8 @@ type PageBuilderSectionsCallToActionLayout implements PageBuilderSectionsCallToA
   "Add blocks with shortcodes: [launch&lt;em&gt;button url=&quot;/apply&quot; label=&quot;Apply&quot; variant=&quot;primary&quot;], [launch&lt;/em&gt;image id=&quot;12&quot;], [launch&lt;em&gt;pullquote attribution=&quot;Name&quot;]Quote[/launch&lt;/em&gt;pullquote], [launch_embed url=&quot;https://www.youtube.com/watch?v=…&quot;]."
   body: String
 
-  "The name of the field group"
-  fieldGroupName: String @deprecated(reason: "Use __typename instead")
+  "The name of the GraphQL Type that represents this field group"
+  fieldGroupName: String
 
   "Field of the &quot;text&quot; Field Type added to the schema as part of the &quot;PageBuilderSectionsCallToActionLayout&quot; Field Group"
   heading: String
@@ -8600,8 +8600,8 @@ interface PageBuilderSectionsFormLayout_Fields implements PageBuilderSections_La
   "Add blocks with shortcodes: [launch&lt;em&gt;button url=&quot;/apply&quot; label=&quot;Apply&quot; variant=&quot;primary&quot;], [launch&lt;/em&gt;image id=&quot;12&quot;], [launch&lt;em&gt;pullquote attribution=&quot;Name&quot;]Quote[/launch&lt;/em&gt;pullquote], [launch_embed url=&quot;https://www.youtube.com/watch?v=…&quot;]."
   body: String
 
-  "The name of the field group"
-  fieldGroupName: String @deprecated(reason: "Use __typename instead")
+  "The name of the GraphQL Type that represents this field group"
+  fieldGroupName: String
 
   "A form from Forms (Formidable). Its fields, button label and success message come from there."
   formId: [String]
@@ -8621,8 +8621,8 @@ type PageBuilderSectionsFormLayout implements PageBuilderSectionsFormLayout_Fiel
   "Add blocks with shortcodes: [launch&lt;em&gt;button url=&quot;/apply&quot; label=&quot;Apply&quot; variant=&quot;primary&quot;], [launch&lt;/em&gt;image id=&quot;12&quot;], [launch&lt;em&gt;pullquote attribution=&quot;Name&quot;]Quote[/launch&lt;/em&gt;pullquote], [launch_embed url=&quot;https://www.youtube.com/watch?v=…&quot;]."
   body: String
 
-  "The name of the field group"
-  fieldGroupName: String @deprecated(reason: "Use __typename instead")
+  "The name of the GraphQL Type that represents this field group"
+  fieldGroupName: String
 
   "The form the section shows, or null when it is missing or unpublished."
   form: PatronageForm
@@ -8696,8 +8696,8 @@ interface WithAcfPageBuilder {
 
 "Interface representing fields of the ACF &quot;PageBuilder&quot; Field Group"
 interface PageBuilder_Fields implements AcfFieldGroup & AcfFieldGroupFields {
-  "The name of the field group"
-  fieldGroupName: String @deprecated(reason: "Use __typename instead")
+  "The name of the GraphQL Type that represents this field group"
+  fieldGroupName: String
 
   "Field of the &quot;flexible_content&quot; Field Type added to the schema as part of the &quot;PageBuilder&quot; Field Group"
   sections: [PageBuilderSections_Layout]
@@ -8743,6 +8743,33 @@ type RootQuery {
     "Type of unique identifier to fetch a comment by. Default is Global ID"
     idType: CommentNodeIdTypeEnum
   ): Comment
+
+  "The author of a comment left without a user account. Returns null for comments left by a user, and for comments the viewer can&#039;t see."
+  commentAuthor(
+    "The comment author's global ID, or with idType DATABASE_ID, the database ID of their comment."
+    id: ID!
+
+    "Type of unique identifier to fetch a comment author by. Default is Global ID."
+    idType: CommentNodeIdTypeEnum
+  ): CommentAuthor
+
+  "The authors of comments left without a user account, one per comment, so someone who left several comments appears once for each. Only includes comments the viewer can see."
+  commentAuthors(
+    "The number of items to return after the referenced \"after\" cursor"
+    first: Int
+
+    "The number of items to return before the referenced \"before\" cursor"
+    last: Int
+
+    "Cursor used along with the \"first\" argument to reference where in the dataset to get data"
+    after: String
+
+    "Cursor used along with the \"last\" argument to reference where in the dataset to get data"
+    before: String
+
+    "Arguments for filtering the connection"
+    where: RootQueryToCommentAuthorConnectionWhereArgs
+  ): RootQueryToCommentAuthorConnection
 
   "Connection between the RootQuery type and the Comment type"
   comments(
@@ -9432,6 +9459,9 @@ type Settings {
   readingSettingsPageForPosts: Int
 
   "Settings of the integer Settings Group"
+  readingSettingsPageForPrivacyPolicy: Int
+
+  "Settings of the integer Settings Group"
   readingSettingsPageOnFront: Int
 
   "Settings of the integer Settings Group"
@@ -9585,9 +9615,9 @@ enum CommentNodeIdTypeEnum {
   ID
 }
 
-"Arguments for filtering the RootQueryToCommentConnection connection"
-input RootQueryToCommentConnectionWhereArgs {
-  "Comment author email address."
+"Arguments for filtering the RootQueryToCommentAuthorConnection connection"
+input RootQueryToCommentAuthorConnectionWhereArgs {
+  "Comment author email address. Only users who can moderate comments can filter by this; for other users it matches no comments."
   authorEmail: String
 
   "Array of author IDs to include comments for."
@@ -9605,10 +9635,10 @@ input RootQueryToCommentConnectionWhereArgs {
   "Array of IDs of users whose unapproved comments will be returned by the query regardless of status."
   commentNotIn: [ID]
 
-  "Include comments of a given type."
+  "Include comments of a given type. Notes are only returned to users who can edit them."
   commentType: String
 
-  "Include comments from a given array of comment types."
+  "Include comments from a given array of comment types. Notes are only returned to users who can edit them."
   commentTypeIn: [String]
 
   "Exclude comments from a given array of comment types."
@@ -9623,10 +9653,10 @@ input RootQueryToCommentConnectionWhereArgs {
   "Array of author IDs *not* to retrieve comments for."
   contentAuthorNotIn: [ID]
 
-  "Limit results to those affiliated with a given content object ID."
+  "Limit results to those affiliated with a given content object ID. For users who cannot moderate comments, content they cannot see matches no comments."
   contentId: ID
 
-  "Array of content object IDs to include affiliated comments for."
+  "Array of content object IDs to include affiliated comments for. For users who cannot moderate comments, content they cannot see is ignored."
   contentIdIn: [ID]
 
   "Array of content object IDs to exclude affiliated comments for."
@@ -9638,7 +9668,7 @@ input RootQueryToCommentConnectionWhereArgs {
   "Content Object parent ID to retrieve affiliated comments for."
   contentParent: Int
 
-  "Array of content object statuses to retrieve affiliated comments for. Pass 'any' to match any value."
+  "Array of content object statuses to retrieve affiliated comments for. Users who cannot moderate comments can only filter by published statuses: other statuses are ignored, and when none remain no comments are returned."
   contentStatus: [PostStatusEnum]
 
   "Content object type or array of types to retrieve affiliated comments for. Pass 'any' to match any value."
@@ -9653,7 +9683,7 @@ input RootQueryToCommentConnectionWhereArgs {
   "The cardinality of the order of the connection"
   order: OrderEnum
 
-  "Field to order the comments by."
+  "Field to order the comments by. Ordering by the author email, the author IP address or the user agent requires permission to moderate comments; for other users, comments are ordered by date instead."
   orderby: CommentsConnectionOrderbyEnum
 
   "Parent ID of comment to retrieve children of."
@@ -9665,16 +9695,185 @@ input RootQueryToCommentConnectionWhereArgs {
   "Array of parent IDs of comments *not* to retrieve children for."
   parentNotIn: [ID]
 
-  "Search term(s) to retrieve matching comments for."
+  "Search term(s) to retrieve matching comments for. For users who cannot moderate comments, only the comment content and the author name and URL are searched."
   search: String
 
-  "Comment status to limit results by."
+  "Comment status to limit results by. Users who cannot moderate comments can only filter by approved comments."
   status: String
     @deprecated(
       reason: "Deprecated in favor of statusIn which accepts a list of one or more CommentStatusEnum values instead of a string"
     )
 
-  "One or more Comment Statuses to limit results by"
+  "One or more Comment Statuses to limit results by. Users who cannot moderate comments can only filter by APPROVE: other statuses are ignored, and when none remain no comments are returned."
+  statusIn: [CommentStatusEnum]
+}
+
+"Connection between the RootQuery type and the CommentAuthor type"
+type RootQueryToCommentAuthorConnection implements CommentAuthorConnection &
+  Connection {
+  "Edges for the RootQueryToCommentAuthorConnection connection"
+  edges: [RootQueryToCommentAuthorConnectionEdge!]!
+
+  "The nodes of the connection, without the edges"
+  nodes: [CommentAuthor!]!
+
+  "Information about pagination in a connection."
+  pageInfo: RootQueryToCommentAuthorConnectionPageInfo!
+}
+
+"A paginated collection of CommentAuthor Nodes, Supports cursor-based pagination and filtering to efficiently retrieve sets of CommentAuthor Nodes"
+interface CommentAuthorConnection implements Connection {
+  "A list of edges (relational context) between RootQuery and connected CommentAuthor Nodes"
+  edges: [CommentAuthorConnectionEdge!]!
+
+  "A list of connected CommentAuthor Nodes"
+  nodes: [CommentAuthor!]!
+
+  "Information about pagination in a connection."
+  pageInfo: CommentAuthorConnectionPageInfo!
+}
+
+"Represents a connection to a CommentAuthor. Contains both the CommentAuthor Node and metadata about the relationship."
+interface CommentAuthorConnectionEdge implements Edge {
+  "Opaque reference to the nodes position in the connection. Value can be used with pagination args."
+  cursor: String
+
+  "The connected CommentAuthor Node"
+  node: CommentAuthor!
+}
+
+"Pagination metadata specific to &quot;CommentAuthorConnectionEdge&quot; collections. Provides cursors and flags for navigating through sets of &quot;CommentAuthorConnectionEdge&quot; Nodes."
+interface CommentAuthorConnectionPageInfo implements WPPageInfo & PageInfo {
+  "When paginating forwards, the cursor to continue."
+  endCursor: String
+
+  "When paginating forwards, are there more items?"
+  hasNextPage: Boolean!
+
+  "When paginating backwards, are there more items?"
+  hasPreviousPage: Boolean!
+
+  "When paginating backwards, the cursor to continue."
+  startCursor: String
+}
+
+"An edge in a connection"
+type RootQueryToCommentAuthorConnectionEdge implements CommentAuthorConnectionEdge &
+  Edge {
+  "A cursor for use in pagination"
+  cursor: String
+
+  "The item at the end of the edge"
+  node: CommentAuthor!
+}
+
+"Pagination metadata specific to &quot;RootQueryToCommentAuthorConnection&quot; collections. Provides cursors and flags for navigating through sets of RootQueryToCommentAuthorConnection Nodes."
+type RootQueryToCommentAuthorConnectionPageInfo implements CommentAuthorConnectionPageInfo &
+  WPPageInfo &
+  PageInfo {
+  "When paginating forwards, the cursor to continue."
+  endCursor: String
+
+  "When paginating forwards, are there more items?"
+  hasNextPage: Boolean!
+
+  "When paginating backwards, are there more items?"
+  hasPreviousPage: Boolean!
+
+  "When paginating backwards, the cursor to continue."
+  startCursor: String
+}
+
+"Arguments for filtering the RootQueryToCommentConnection connection"
+input RootQueryToCommentConnectionWhereArgs {
+  "Comment author email address. Only users who can moderate comments can filter by this; for other users it matches no comments."
+  authorEmail: String
+
+  "Array of author IDs to include comments for."
+  authorIn: [ID]
+
+  "Array of author IDs to exclude comments for."
+  authorNotIn: [ID]
+
+  "Comment author URL."
+  authorUrl: String
+
+  "Array of comment IDs to include."
+  commentIn: [ID]
+
+  "Array of IDs of users whose unapproved comments will be returned by the query regardless of status."
+  commentNotIn: [ID]
+
+  "Include comments of a given type. Notes are only returned to users who can edit them."
+  commentType: String
+
+  "Include comments from a given array of comment types. Notes are only returned to users who can edit them."
+  commentTypeIn: [String]
+
+  "Exclude comments from a given array of comment types."
+  commentTypeNotIn: String
+
+  "Content object author ID to limit results by."
+  contentAuthor: [ID]
+
+  "Array of author IDs to retrieve comments for."
+  contentAuthorIn: [ID]
+
+  "Array of author IDs *not* to retrieve comments for."
+  contentAuthorNotIn: [ID]
+
+  "Limit results to those affiliated with a given content object ID. For users who cannot moderate comments, content they cannot see matches no comments."
+  contentId: ID
+
+  "Array of content object IDs to include affiliated comments for. For users who cannot moderate comments, content they cannot see is ignored."
+  contentIdIn: [ID]
+
+  "Array of content object IDs to exclude affiliated comments for."
+  contentIdNotIn: [ID]
+
+  "Content object name (i.e. slug ) to retrieve affiliated comments for."
+  contentName: String
+
+  "Content Object parent ID to retrieve affiliated comments for."
+  contentParent: Int
+
+  "Array of content object statuses to retrieve affiliated comments for. Users who cannot moderate comments can only filter by published statuses: other statuses are ignored, and when none remain no comments are returned."
+  contentStatus: [PostStatusEnum]
+
+  "Content object type or array of types to retrieve affiliated comments for. Pass 'any' to match any value."
+  contentType: [ContentTypeEnum]
+
+  "Array of IDs or email addresses of users whose unapproved comments will be returned by the query regardless of $status. Default empty"
+  includeUnapproved: [ID]
+
+  "Karma score to retrieve matching comments for."
+  karma: Int
+
+  "The cardinality of the order of the connection"
+  order: OrderEnum
+
+  "Field to order the comments by. Ordering by the author email, the author IP address or the user agent requires permission to moderate comments; for other users, comments are ordered by date instead."
+  orderby: CommentsConnectionOrderbyEnum
+
+  "Parent ID of comment to retrieve children of."
+  parent: Int
+
+  "Array of parent IDs of comments to retrieve children for."
+  parentIn: [ID]
+
+  "Array of parent IDs of comments *not* to retrieve children for."
+  parentNotIn: [ID]
+
+  "Search term(s) to retrieve matching comments for. For users who cannot moderate comments, only the comment content and the author name and URL are searched."
+  search: String
+
+  "Comment status to limit results by. Users who cannot moderate comments can only filter by approved comments."
+  status: String
+    @deprecated(
+      reason: "Deprecated in favor of statusIn which accepts a list of one or more CommentStatusEnum values instead of a string"
+    )
+
+  "One or more Comment Statuses to limit results by. Users who cannot moderate comments can only filter by APPROVE: other statuses are ignored, and when none remain no comments are returned."
   statusIn: [CommentStatusEnum]
 
   "Include comments for a specific user ID."
@@ -9936,7 +10135,7 @@ type GeneralSettings implements Node {
   "Site title."
   title: String
 
-  "Site URL."
+  "The URL where WordPress core files are served. May differ from the public site URL."
   url: String
 }
 
@@ -12302,6 +12501,9 @@ type ReadingSettings implements Node {
   "The ID of the page that should display the latest posts"
   pageForPosts: Int
 
+  "The ID of the page that should be displayed as the privacy policy page"
+  pageForPrivacyPolicy: Int
+
   "The ID of the page that should be displayed on the front page"
   pageOnFront: Int
 
@@ -12984,8 +13186,14 @@ input RootQueryToUserConnectionWhereArgs {
   "Array of userIds to exclude."
   exclude: [Int]
 
+  "Limit results to users who have published content of at least one of the given content types."
+  hasPublishedContent: [PublishableContentTypeEnum]
+
   "Pass an array of post types to filter results to users who have published posts in those post types."
   hasPublishedPosts: [ContentTypeEnum]
+    @deprecated(
+      reason: "Deprecated in favor of hasPublishedContent, which does not accept media items since they are never published."
+    )
 
   "Array of userIds to include."
   include: [Int]
@@ -13025,6 +13233,18 @@ input RootQueryToUserConnectionWhereArgs {
 
   "Array of column names to be searched. Accepts 'ID', 'login', 'nicename', 'email', 'url'."
   searchColumns: [UsersConnectionSearchColumnEnum]
+}
+
+"Content types that can have published content. Unlike ContentTypeEnum, media items are excluded since they are never published."
+enum PublishableContentTypeEnum {
+  "The Type of Content object"
+  GRAPHQL_DOCUMENT
+
+  "The Type of Content object"
+  PAGE
+
+  "The Type of Content object"
+  POST
 }
 
 "Options for ordering the connection"
@@ -14740,7 +14960,7 @@ input UpdateSettingsInput {
   "Site title."
   generalSettingsTitle: String
 
-  "Site URL."
+  "The URL where WordPress core files are served. May differ from the public site URL."
   generalSettingsUrl: String
     @deprecated(
       reason: "The site URL is read-only and cannot be changed through the API."
@@ -14748,6 +14968,9 @@ input UpdateSettingsInput {
 
   "The ID of the page that should display the latest posts"
   readingSettingsPageForPosts: Int
+
+  "The ID of the page that should be displayed as the privacy policy page"
+  readingSettingsPageForPrivacyPolicy: Int
 
   "The ID of the page that should be displayed on the front page"
   readingSettingsPageOnFront: Int
