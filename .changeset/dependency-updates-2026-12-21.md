@@ -1,7 +1,6 @@
 ---
 "@patronage/access": patch
 "@patronage/launch-images": patch
-"@patronage/launch-logging": patch
 "@patronage/mcp-core": patch
 "@patronage/mcp-emdash": patch
 "@patronage/mcp-logs": patch
