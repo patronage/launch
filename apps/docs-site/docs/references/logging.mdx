@@ -93,12 +93,25 @@ No binding, token or extra request is involved in the Worker, so the logging cos
 Every public site gets requests for paths no Launch site serves, such as `/.env`, `/wp-login.php`, `/xmlrpc.php` or `/cgi-bin/`. `withProbeGuard`, also from `@patronage/launch-logging`, answers them at the Worker entry with an empty 404, so the framework's router, its not-found page and any CMS read never run. Put it inside `withRequestLog`, so each one is still one event, marked `probe: true`:
 
 ```ts
-export default withRequestLog(withProbeGuard(entry), {
-  service: "web-wordpress",
+export default withRequestLog(
+  withProbeGuard(entry, { endings: PROBE_FILE_ENDINGS }),
+  { service: "web-wordpress" }
+);
+```
+
+The shared list covers any path segment that starts with a dot (`.env`, `.git`, `.aws` and the like), server-side script extensions (`.php`, `.asp`, `.aspx`, `.jsp`, `.cgi`), `cgi-bin`, SSH keys, framework debug tools such as `/actuator` and `_ignition`, and database dumps, `.bak` and `.tfvars` files, ignoring case and percent-encoding. It never matches `/.well-known/`, page paths or the media route.
+
+Some sites do serve archives, logs or a `config.json`, so those are opt-in. Pass the package's list as `endings`, or your own endings, and use `allow` for the paths your site serves and `extra` for its own additions:
+
+```ts
+withProbeGuard(entry, {
+  allow: ["/press-kit.zip"],
+  endings: PROBE_FILE_ENDINGS,
+  extra: ["/wp-includes/"],
 });
 ```
 
-The shared list covers server-side script extensions (`.php`, `.asp`, `.aspx`, `.jsp`, `.cgi`), `.env` files, version control and secrets folders (`.git`, `.svn`, `.aws`, `.ssh` and the like) and `cgi-bin`, in any path segment, ignoring case and percent-encoding. It never matches `/.well-known/`, page paths, the media route or `/wp-content/uploads/`. A site passes `allow` for paths it does serve and `extra` for its own additions. The list lives in the package, so a site picks up changes by bumping it. web-wordpress uses it.
+File endings are never matched under `/wp-content/uploads/`, `/media/`, `/api/`, `/admin/`, `/_next/` or `/_emdash/`, where sites keep real files. The lists live in the package, so a site picks up changes by bumping it. web-wordpress uses both.
 
 ## Traces and Issues
 

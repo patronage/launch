@@ -8,7 +8,7 @@ Logging is optional. With nothing configured, each Worker prints one JSON line p
 | --- | --- |
 | `withRequestLog(entry, { service })` | Wrap a Worker's fetch entry (vinext's and EmDash's included; a `fetch` typed with the runtime's full `ExecutionContext` fits) so every request emits one evlog wide event as a JSON console line: method, path without the query, status, duration, `cf-ray`, colo, country and ASN, plus `cache` (vinext's page cache result: `HIT`, `STALE` or `MISS`) and `upstream` totals. Build assets are skipped. Other handlers on the entry are kept. |
 | `withRequestLog(entry, { service, identify })` and `accessIdentity()` | `identify` names who signed in as `authentication` on the event (`outcome` `allowed` or `denied`, an opaque `actor`, and `method` `access` or `gateway`), never an email. `accessIdentity()`, from `@patronage/launch-logging/access`, verifies the Cloudflare Access token a request carries, the browser's or the one the MCP gateway forwards, against the Worker's `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD` and `ACCESS_GATEWAY_AUD`. Its `actor` is the same id the MCP gateway records for that person. Payload and EmDash use it. |
-| `withProbeGuard(entry, { allow?, extra? })` | Answer scanner paths (`/.env`, `/wp-login.php`, `/cgi-bin/…`) with an empty 404 without calling the entry. Also at `@patronage/launch-logging/probe`, which imports nothing, with `isProbePath(pathname, options?)`. See [Probe guard](#probe-guard). |
+| `withProbeGuard(entry, { allow?, endings?, extra? })` | Answer scanner paths (`/.env`, `/wp-login.php`, `/cgi-bin/…`) with an empty 404 without calling the entry. Also at `@patronage/launch-logging/probe`, which imports nothing, with `isProbePath(pathname, options?)`. See [Probe guard](#probe-guard). |
 | `timeUpstream(name, work)` | Time a call to an upstream and add it to the request's `upstream.<name>` as `{ calls, errors, ms }`. Outside a wrapped request it only runs `work`. |
 | `timedD1(binding, name?)` | Wrap a D1 binding so each query counts toward `upstream.d1` (or `name`). |
 | `withDataCacheLog(handler)` | Wrap a framework data cache handler, such as the one vinext's `kvDataAdapter` creates, so the request's data reads count toward `dataCache` (`hits`, `stale`, `misses`, `readErrors`, `writeErrors`) and a read or write that fails logs a `data_cache.error` warning. Failures are rethrown, so the framework handles them as before. See [Data cache](#data-cache). |
@@ -64,8 +64,26 @@ export default withRequestLog(withProbeGuard(entry), {
 
 - **Order.** Put the guard inside `withRequestLog`. A guarded request is then still one event, with status 404 and `probe: true`, and nothing else is added to it.
 - **Response.** Status 404 (the paths never existed, so not 410), an empty body and `cache-control: public, max-age=3600`.
-- **The list.** A path is a probe when any segment is a server-side script file (`.php`, `.php5`, `.phtml`, `.asp`, `.aspx`, `.jsp`, `.cgi`), a `.env` file (`.env`, `.env.local`, …), `cgi-bin`, or a version control, secrets or editor name (`.git`, `.svn`, `.hg`, `.bzr`, `.aws`, `.ssh`, `.docker`, `.npmrc`, `.htaccess`, `.htpasswd`, `.DS_Store`, `.vscode`, `.idea`, `.circleci`). Case and percent-encoding are ignored. `/.well-known/…`, page paths, the media route, `/wp-content/uploads/…`, `/wp-json/…` and `/wp-admin` itself are never matched; `probe.test.ts` keeps both tables.
-- **Options.** `allow` lists paths the site does serve and wins over everything else; `extra` adds the site's own. An entry ending in `/` covers that path and everything under it; any other entry matches only that exact path.
+- **The default list.** Case and percent-encoding are ignored. A path is a probe when:
+  - any segment starts with a dot (`.env`, `.git`, `.aws`, `.vscode`, …), except `/.well-known/` and `/.rsc`;
+  - any segment ends in `.php`, `.php5`, `.phtml`, `.asp`, `.aspx`, `.jsp`, `.cgi`, `.git` or `~`;
+  - any segment is `cgi-bin`, `id_rsa`, `id_ed25519`, `authorized_keys`, `server-status`, `_debugbar`, `_ignition`, `_profiler` or `__vite_rsc_findSourceMapURL`, or the path is under `/actuator` or a CVS folder's own files;
+  - it ends in `.sql` (also compressed, such as `.sql.gz`), `.bak` or `.tfvars`.
+- **What it leaves alone.** `/.well-known/…`, page paths, `/wp-json/…` and `/wp-admin` itself. File endings, on the default list or a site's own, are never matched where sites keep real files: any `/wp-content/uploads/`, and `/media/`, `/api/`, `/admin/`, `/_next/` and `/_emdash/` at the root. A `.php` or dot file is a probe there too. `probe.test.ts` keeps both tables.
+- **`endings`** is opt-in, for kinds of file that some sites do serve. `PROBE_FILE_ENDINGS` is the shared list: archives (`.zip`, `.gz`, `.tar`, `.tgz`, `.rar`, `.7z`), `.log`, `.conf`, `.ini`, `.yml`, `.yaml`, `.pem`, and names scanners guess (`/config.json`, `/firebase-config.json`, `/auth.json`, `/credentials.json`, `/secrets.json`, `/mcp.json`). General `.json`, `.js`, `.xml` and `.txt` are left out because manifests, sitemaps and `robots.txt` use them. An ending matches at any depth, so `/config.json` also covers `/app/config.json`.
+- **`allow`** lists paths the site does serve and wins over everything else; **`extra`** adds the site's own. An entry ending in `/` covers that path and everything under it; any other entry matches only that exact path.
+
+A headless site that serves no such files, except one download, and has no WordPress paths of its own:
+
+```ts
+withProbeGuard(entry, {
+  allow: ["/press-kit.zip"],
+  endings: PROBE_FILE_ENDINGS,
+  extra: ["/telescope/", "/wp-admin/", "/wp-includes/", "/wp-json/"],
+});
+```
+
+Leave the `wp-*` entries out on a site that proxies WordPress. Allow `/sitemap.xml.gz` on one that serves a compressed sitemap.
 
 `isProbePath(pathname, options?)` is the same check as a pure function, and `@patronage/launch-logging/probe` exports both without importing evlog, for a Worker that doesn't log.
 

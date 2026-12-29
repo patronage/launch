@@ -11,7 +11,12 @@ import { upstreamFields } from "./upstream.ts";
 
 export { withDataCacheLog } from "./data-cache.ts";
 
-export { isProbePath, isProbeResponse, withProbeGuard } from "./probe.ts";
+export {
+  isProbePath,
+  isProbeResponse,
+  PROBE_FILE_ENDINGS,
+  withProbeGuard,
+} from "./probe.ts";
 
 export { timedD1, timeUpstream } from "./upstream.ts";
 
@@ -19,7 +24,11 @@ export type { DataCacheCounts } from "./data-cache.ts";
 
 export type { RequestIdentify, RequestIdentity } from "./identity.ts";
 
-export type { ProbeGuardEntry, ProbeGuardOptions } from "./probe.ts";
+export type {
+  ProbeEnding,
+  ProbeGuardEntry,
+  ProbeGuardOptions,
+} from "./probe.ts";
 
 export type { UpstreamTiming } from "./upstream.ts";
 
