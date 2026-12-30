@@ -44,24 +44,36 @@ const skins = picked ? [picked] : SKINS;
 const form = example?.section._type === "form" ? example.section : undefined;
 ---
 
-<Site title={`${type.label} | Component library`} description={type.description}>
-  {
-    type.type === "form" ? (
-      <>
-        <ComponentLibraryDetailIntro example={example} picked={picked} type={type} />
-        {form ? (
-          skins.map((skin) => (
-            <div>
-              <SpecimenLabel>{SKIN_LABELS[skin]}</SpecimenLabel>
-              <FormSection section={{ ...asSpecimen(form, skin), form: form.form ?? "" }} />
-            </div>
-          ))
-        ) : (
-          <NoExample />
-        )}
-      </>
-    ) : (
-      <ComponentLibraryDetail example={example} picked={picked} skins={skins} type={type} />
-    )
-  }
+<Site
+  title={`${type.label} | Component library`}
+  description={type.description}
+>
+  {type.type === "form" ? (
+    <>
+      <ComponentLibraryDetailIntro
+        example={example}
+        picked={picked}
+        type={type}
+      />
+      {form ? (
+        skins.map((skin) => (
+          <div>
+            <SpecimenLabel>{SKIN_LABELS[skin]}</SpecimenLabel>
+            <FormSection
+              section={{ ...asSpecimen(form, skin), form: form.form ?? "" }}
+            />
+          </div>
+        ))
+      ) : (
+        <NoExample />
+      )}
+    </>
+  ) : (
+    <ComponentLibraryDetail
+      example={example}
+      picked={picked}
+      skins={skins}
+      type={type}
+    />
+  )}
 </Site>

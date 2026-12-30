@@ -23,9 +23,7 @@ A procedure an unattended agent can follow once a week to move Launch's npm and 
 | --- | --- | --- | --- |
 | `pg`, `@types/pg` (`apps/payload`) | 8.20.0 | `@payloadcms/db-postgres` pins both exactly. A second `@types/pg` fails the Payload typecheck. | db-postgres moves its pins. Match them. |
 | `graphql` (`apps/payload`, `packages/payload-cache`) | 16.x | `payload` and `@payloadcms/next` need `^16.8.1`, so 17 is out. Keep both pins equal: with two versions pnpm installs `payload` twice and the Payload typecheck fails. | Payload's peer range takes 17. |
-| `@modelcontextprotocol/client`, `@modelcontextprotocol/server` (`packages/mcp-core`) | 2.4.0 | `agents` 0.34.1 pins them exactly (`pnpm peers check`). Bump them only together with `agents`, whose 0.x minors are majors. | An `agents` upgrade in its own PR moves the pins. Match them. |
 | `packageManager` pnpm | 12.21.0 | See Rules. | A PR that also reruns `builds:configure` for each app. |
-| `evlog` (`packages/logging`, `packages/mcp-core`, `packages/mcp-wordpress`) | 2.39.0 | From 2.40.0 `withEvlog` no longer waits for a chunked HTML body to finish before it emits the wide event, so the MCP approval page's event goes out before the write receipt is set and loses `write` (3 `gateway-worker.test.ts` approval tests fail). | mcp-core records the receipt before the response returns, or evlog defers chunked HTML again. |
 
 ## 1. Set up
 
@@ -54,7 +52,7 @@ pnpm install
 pnpm peers check
 ```
 
-Compare `pnpm peers check` with `main`. A new unmet peer with an exact range (like `agents` wanting `@modelcontextprotocol/server` `2.4.0`) means the bump splits a package in two: hold it. Two existing warnings are expected (`oxc-transform-react` under docs-site, `esbuild` under apps/payload). Check that no catalog entry became a version (`git diff | grep catalog` shows nothing) and that vinext is still `1.4.x`.
+Compare `pnpm peers check` with `main`. A new unmet peer with an exact range means the bump splits a package in two: hold it. Two existing warnings are expected (`oxc-transform-react` under docs-site, `esbuild` under apps/payload). Check that no catalog entry became a version (`git diff | grep catalog` shows nothing) and that vinext is still `1.4.x`.
 
 If `@playwright/test`/`playwright` moved, install its browser before the smoke tests: `pnpm --filter payload exec playwright install chromium`.
 

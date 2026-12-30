@@ -86,6 +86,8 @@ Editors don't have to do anything, and there is no webhook: Payload clears the c
 
 The cached reads are in `src/lib/content.ts` and their queries in `src/lib/content-queries.ts`. A new page type needs a query there and a cached function beside the others. Its tags come from the collections it reads, so there is no list to keep. The shared parts are [`@patronage/launch-payload-cache`](https://github.com/patronage/launch/blob/main/packages/payload-cache/README.md), for other Payload sites. The Worker keeps the cache in the `VINEXT_KV_CACHE` namespace, which the first deploy creates.
 
+A cron job or queue consumer that publishes clears the cache as well. vinext sets its cache up only when it handles a request, so `worker.ts` wraps the entry in `withCacheReady`, which does it for every handler. Add a `scheduled` or `queue` handler to the entry inside that wrapper.
+
 Each request's log line counts its cache reads as `dataCache` (`hits`, `stale`, `misses`), so a page that keeps missing is easy to find. See [Logging](/references/logging).
 
 ## Search and redirects
