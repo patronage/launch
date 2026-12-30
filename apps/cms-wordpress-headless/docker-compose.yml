@@ -48,7 +48,7 @@ services:
       retries: 30
 
   wordpress:
-    image: wordpress:php8.3-apache
+    image: wordpress:php8.4-apache
     depends_on:
       db:
         condition: service_healthy
@@ -68,7 +68,7 @@ services:
 
   # WP-CLI, run as the Apache image's www-data (uid 33) so files it writes stay writable.
   cli:
-    image: wordpress:cli-php8.2
+    image: wordpress:cli-php8.4
     profiles: [cli]
     user: "33:33"
     depends_on:

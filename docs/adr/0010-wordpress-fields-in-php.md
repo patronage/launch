@@ -18,4 +18,4 @@ Field groups built in the ACF admin and synced as JSON are hard to review and dr
 ## Consequences
 
 - After a field change, regenerate the GraphQL schema and the Adapter's types (`pnpm --filter web-wordpress codegen:schema`, then `pnpm --filter @launch/adapter-wordpress codegen`).
-- `vinkla/extended-acf` stays on 14.x until the install moves to PHP 8.4.
+- Both installs need PHP 8.4, since `vinkla/extended-acf` 15 does (14.x ran on 8.3). Move the CMS server to PHP 8.4, for web requests and the command line, before deploying, or Composer's platform check stops the site.
