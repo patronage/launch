@@ -55,7 +55,7 @@ services:
 
   # WP-CLI, run as the Apache image's www-data (uid 33) so files it writes stay writable.
   cli:
-    image: wordpress:cli-php8.3
+    image: wordpress:cli-php8.2
     profiles: [cli]
     user: "33:33"
     depends_on:

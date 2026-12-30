@@ -24,7 +24,7 @@ A procedure an unattended agent can follow once a week to move Launch's npm and 
 | `pg`, `@types/pg` (`apps/payload`) | 8.20.0 | `@payloadcms/db-postgres` pins both exactly. A second `@types/pg` fails the Payload typecheck. | db-postgres moves its pins. Match them. |
 | `graphql` (`apps/payload`, `packages/payload-cache`) | 16.x | `payload` and `@payloadcms/next` need `^16.8.1`, so 17 is out. Keep both pins equal: with two versions pnpm installs `payload` twice and the Payload typecheck fails. | Payload's peer range takes 17. |
 | `packageManager` pnpm | 12.21.0 | See Rules. | A PR that also reruns `builds:configure` for each app. |
-| `vinkla/extended-acf` (both WordPress installs) | 14.6.2 | 15.x needs PHP 8.4. The installs pin Composer's platform to PHP 8.3, and Composer's platform check stops the site on an older PHP than the pin. | The CMS server and the local Docker images run PHP 8.4. Raise the pin, the images and the package together. |
+| `vinkla/extended-acf` (both WordPress installs) | 14.6.2 | 15.x needs PHP 8.4. On the CMS server web requests run on 8.3 and the command line (WP-CLI) on 8.2, and both load these packages. Composer's platform check stops either one when a locked package needs a newer PHP, so the Composer `platform` pin follows the older of the two, and the two Docker images match the server. | Web requests and the command line both run PHP 8.4 on the CMS server. Raise the pin, both images and the package together. |
 
 ## 1. Set up
 
@@ -141,7 +141,7 @@ node .agents/skills/launch-verify/scripts/verify.ts drive payload seo
 node .agents/skills/launch-verify/scripts/verify.ts cleanup payload
 ```
 
-WordPress needs Docker. The Docker images (`mariadb:11`, `wordpress:php8.3-apache`, `wordpress:cli-php8.3`, and `composer:2` used by `bin/setup.sh`) are floating tags: don't change them, pull them first.
+WordPress needs Docker. The Docker images (`mariadb:11`, `wordpress:php8.3-apache`, `wordpress:cli-php8.2`, and `composer:2` used by `bin/setup.sh`) are floating tags: don't change them, pull them first.
 
 ```bash
 (cd apps/cms-wordpress-headless && HEADLESS_SECRET=pull-only docker compose --profile '*' pull)   # compose refuses to parse without .env on a fresh checkout
